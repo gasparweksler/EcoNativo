@@ -212,6 +212,11 @@ async function confirmar(){
     btn.disabled=false; btn.textContent='Confirmar pedido';
     toast('No se pudo enviar. Revisa tu conexión e intenta otra vez.');
     console.warn('[Pedido]',err&&err.message);
+    /* El motivo exacto, en letra chica: si alguna vez falla, sirve para saber por qué. */
+    const d=document.createElement('div');
+    d.style.cssText='font-size:11px;color:var(--er);margin-top:9px;text-align:center;word-break:break-word';
+    d.textContent='Detalle técnico: '+((err&&err.message)||'sin respuesta del servidor');
+    btn.parentNode.parentNode.appendChild(d);
     return;
   }
   cerrarResumen();
