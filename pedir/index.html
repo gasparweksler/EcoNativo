@@ -53,6 +53,13 @@
   input,textarea{width:100%;padding:12px;border:1px solid var(--br);border-radius:var(--r);font-size:15px;
     font-family:inherit;background:var(--wh);color:var(--tm)}
   textarea{resize:vertical;min-height:62px}
+  .tel{display:flex;align-items:stretch}
+  .tel .pre{display:flex;align-items:center;padding:0 12px;background:var(--cr2);border:1px solid var(--br);border-right:none;
+    border-radius:var(--r) 0 0 var(--r);font-size:15px;font-weight:700;color:var(--ts)}
+  .tel input{border-radius:0 var(--r) var(--r) 0;letter-spacing:1.5px}
+  .hint{font-size:11.5px;color:var(--tl);margin-top:5px;line-height:1.35}
+  .hint.bad{color:var(--er);font-weight:600}
+  .hint.good{color:var(--ok);font-weight:600}
   .msg{text-align:center;padding:52px 20px;color:var(--ts);font-size:14px;line-height:1.5}
   .spin{display:inline-block;width:30px;height:30px;border:3px solid var(--br);border-top-color:var(--bm);
     border-radius:50%;animation:s 1s linear infinite}
@@ -88,13 +95,19 @@
     <div id="resumen"></div>
     <label for="nombre">Tu nombre *</label>
     <input type="text" id="nombre" maxlength="40" autocomplete="name" placeholder="Para identificar tu pedido">
+    <label for="fono">Tu celular (WhatsApp) *</label>
+    <div class="tel">
+      <span class="pre">+56</span>
+      <input type="tel" id="fono" maxlength="12" inputmode="numeric" autocomplete="tel-national" placeholder="9 1234 5678">
+    </div>
+    <div class="hint" id="hintFono">9 dígitos, sin el +56. Te escribimos por WhatsApp para coordinar el pago.</div>
     <label for="nota">¿Algo que debamos saber? (opcional)</label>
     <textarea id="nota" maxlength="200" placeholder="Ej: sin azúcar, para llevar"></textarea>
     <div style="display:flex;gap:9px;margin-top:16px">
       <button class="ghost" style="flex:1" onclick="cerrarResumen()">Seguir eligiendo</button>
       <button class="big" style="flex:1.4" id="btnEnviar" onclick="confirmar()">Confirmar pedido</button>
     </div>
-    <div style="font-size:11px;color:var(--tl);margin-top:10px;text-align:center">El pago se realiza en el local.</div>
+    <div style="font-size:11px;color:var(--tl);margin-top:10px;text-align:center">Te escribimos por WhatsApp para coordinar el pago.</div>
   </div>
 </div>
 <div class="toast" id="toast"></div>
@@ -158,6 +171,28 @@ function pintarBarra(){
 function mas(k){ carrito[k]=(carrito[k]||0)+1; if(carrito[k]>99)carrito[k]=99; render(); }
 function menos(k){ carrito[k]=(carrito[k]||0)-1; if(carrito[k]<=0)delete carrito[k]; render(); }
 
+/* ── Nombre y celular: obligatorios, y el celular con 9 dígitos exactos ──
+   Solo dígitos: si pegan "+56 9 1234 5678" se limpia solo. */
+function soloDig(v){ return String(v==null?'':v).replace(/\D+/g,''); }
+function normFono(v){
+  let d=soloDig(v);
+  if(d.length===12&&d.slice(0,3)==='056')d=d.slice(3);
+  if(d.length===11&&d.slice(0,2)==='56')d=d.slice(2);
+  return d.slice(0,9);
+}
+function datosOk(){ return String($('nombre').value||'').trim().length>=2 && normFono($('fono').value).length===9; }
+function valida(){
+  const el=$('fono'), f=normFono(el.value);
+  if(el.value!==f)el.value=f;
+  const h=$('hintFono');
+  if(!f.length){ h.className='hint'; h.textContent='9 dígitos, sin el +56. Te escribimos por WhatsApp para coordinar el pago.'; }
+  else if(f.length<9){ h.className='hint bad'; h.textContent='El celular tiene 9 dígitos: te '+(9-f.length===1?'falta 1':'faltan '+(9-f.length))+'.'; }
+  else { h.className='hint good'; h.textContent='Celular listo ✓'; }
+  const b=$('btnEnviar');
+  if(b)b.disabled=enviando||!datosOk();
+}
+['nombre','fono'].forEach(id=>{ const el=$(id); if(el){ el.addEventListener('input',valida); el.addEventListener('blur',valida); } });
+
 function abrirResumen(){
   if(menu.abierto===false){toast('En este momento no se reciben pedidos');return;}
   if(!nItems()){toast('Elige al menos un producto');return;}
@@ -169,6 +204,7 @@ function abrirResumen(){
   h+='<div class="ln" style="border:none;font-size:16px;font-weight:700;padding-top:9px"><span>Total</span><span>'+fmt(total())+'</span></div>';
   $('resumen').innerHTML=h;
   $('hoja').classList.add('open');
+  valida();
   setTimeout(()=>{const n=$('nombre');if(n&&!n.value)n.focus();},120);
 }
 function cerrarResumen(){ $('hoja').classList.remove('open'); }
@@ -184,6 +220,8 @@ async function confirmar(){
   if(menu.abierto===false){toast('En este momento no se reciben pedidos');return;}
   const nombre=String($('nombre').value||'').trim().slice(0,40);
   if(nombre.length<2){toast('Escribe tu nombre');$('nombre').focus();return;}
+  const fono=normFono($('fono').value);
+  if(fono.length!==9){toast('Escribe tu celular: 9 dígitos, sin el +56');$('fono').focus();valida();return;}
   if(!nItems()){toast('Tu pedido está vacío');return;}
   const items=[];
   for(const k in carrito){
@@ -194,7 +232,7 @@ async function confirmar(){
   enviando=true;
   const btn=$('btnEnviar'); btn.disabled=true; btn.textContent='Enviando…';
   const codigo=nuevoCodigo();
-  const payload={v:1,estado:'nuevo',num:codigo,nombre:nombre,
+  const payload={v:1,estado:'nuevo',num:codigo,nombre:nombre,fono:fono,
     nota:String($('nota').value||'').trim().slice(0,200),
     items:items,ts:Date.now(),
     tot:total()};
@@ -209,14 +247,19 @@ async function confirmar(){
   }
   enviando=false;
   if(!clave){
-    btn.disabled=false; btn.textContent='Confirmar pedido';
+    btn.textContent='Confirmar pedido'; valida();
     toast('No se pudo enviar. Revisa tu conexión e intenta otra vez.');
     console.warn('[Pedido]',err&&err.message);
-    /* El motivo exacto, en letra chica: si alguna vez falla, sirve para saber por qué. */
-    const d=document.createElement('div');
-    d.style.cssText='font-size:11px;color:var(--er);margin-top:9px;text-align:center;word-break:break-word';
+    /* El motivo exacto, en letra chica: si alguna vez falla, sirve para saber por qué.
+       Se reutiliza el mismo recuadro, no se agrega uno por intento. */
+    let d=$('errDetalle');
+    if(!d){
+      d=document.createElement('div');
+      d.id='errDetalle';
+      d.style.cssText='font-size:11px;color:var(--er);margin-top:9px;text-align:center;word-break:break-word';
+      btn.parentNode.parentNode.appendChild(d);
+    }
     d.textContent='Detalle técnico: '+((err&&err.message)||'sin respuesta del servidor');
-    btn.parentNode.parentNode.appendChild(d);
     return;
   }
   cerrarResumen();
@@ -228,7 +271,7 @@ async function confirmar(){
     +'<div style="font-size:12.5px;color:var(--ts);margin-top:3px">Tu número de pedido es</div>'
     +'<div class="cod">#'+codigo+'</div>'
     +'<div id="estadoP" style="font-size:13px;color:var(--wn);font-weight:600;margin-top:10px">Enviado · esperando confirmación del local…</div>'
-    +'<div style="font-size:12.5px;color:var(--ts);margin-top:14px;line-height:1.5">Muestra este número al llegar.<br>El pago se realiza en el local.</div>'
+    +'<div style="font-size:12.5px;color:var(--ts);margin-top:14px;line-height:1.5">Muestra este número al llegar.<br>Te escribimos por WhatsApp al <b>+56 '+esc(fono)+'</b> para coordinar el pago.</div>'
     +'<button class="ghost" style="margin-top:18px;width:100%" onclick="location.reload()">Hacer otro pedido</button>'
     +'</div>';
   vigilar(clave);
