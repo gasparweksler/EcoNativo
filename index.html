@@ -1293,9 +1293,43 @@ body.dark .info-note b{color:#7fb0e0}
       <div id="remQRBox" style="width:250px;height:250px;margin:0 auto;background:#fff;border:1px solid var(--br);border-radius:12px;padding:10px;box-sizing:border-box"></div>
       <div id="remQRUrl" style="font-size:11px;color:var(--ts);margin-top:8px;word-break:break-all"></div>
       <div style="font-size:11.5px;color:var(--tl);margin-top:8px;line-height:1.45">El cliente escanea, elige del menú en línea y confirma. El pedido llega a esta misma pantalla.</div>
-      <div style="display:flex;gap:8px;margin-top:1rem">
+      <button id="remQRCopy" class="bc2" style="width:100%;margin-top:.9rem;background:var(--ok);color:#fff;border:none;display:flex;align-items:center;justify-content:center;gap:6px" onclick="copiarEnlacePedidos('remQRCopy')"><i class="ti ti-copy"></i> Copiar enlace</button>
+      <div style="font-size:10.5px;color:var(--tl);margin-top:5px">Pégalo en WhatsApp, en un correo o donde quieras compartirlo.</div>
+      <div style="display:flex;gap:8px;margin-top:.9rem">
         <button class="bs2" style="flex:1" onclick="closeMod('remQRModal')">Cerrar</button>
         <button class="bc2" style="flex:1;background:var(--inf);color:#fff;border:none" onclick="imprimirRemQR()"><i class="ti ti-printer"></i> Imprimir</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="ov" id="pagoDatosModal">
+    <div class="mb" style="max-width:430px;width:100%">
+      <h3 style="margin-bottom:.5rem"><i class="ti ti-building-bank" style="color:var(--bm)"></i> Datos de pago</h3>
+      <div style="font-size:11.5px;color:var(--ts);line-height:1.45;background:var(--cr);border:1px solid var(--br);border-radius:var(--r);padding:8px 10px;margin-bottom:.6rem">
+        Son los datos de transferencia que se envían al cliente por WhatsApp.
+        <b>No aparecen en la página de pedidos</b>: el teléfono del cliente nunca los descarga.
+      </div>
+      <div class="form-item"><label>Nombre del titular *</label><input type="text" id="pd_titular" maxlength="80" autocomplete="off" placeholder="Ej: María Pérez González"></div>
+      <div class="form-item"><label>RUT del titular *</label><input type="text" id="pd_rut" maxlength="20" autocomplete="off" placeholder="Ej: 12.345.678-9"></div>
+      <div class="form-item"><label>Banco *</label><input type="text" id="pd_banco" maxlength="60" list="pdListaBancos" autocomplete="off" placeholder="Ej: BancoEstado"></div>
+      <datalist id="pdListaBancos">
+        <option value="Banco de Chile"></option><option value="BancoEstado"></option><option value="Banco Santander"></option>
+        <option value="Banco BCI"></option><option value="Banco Itaú"></option><option value="Scotiabank Chile"></option>
+        <option value="Banco Falabella"></option><option value="Banco Ripley"></option><option value="Banco Security"></option>
+        <option value="Banco BICE"></option><option value="Banco Consorcio"></option><option value="Banco Internacional"></option>
+        <option value="Coopeuch"></option><option value="Tenpo"></option><option value="Mercado Pago"></option><option value="MACH"></option>
+      </datalist>
+      <div class="form-item"><label>Tipo de cuenta *</label><input type="text" id="pd_tipo" maxlength="40" list="pdListaTipos" autocomplete="off" placeholder="Ej: Cuenta Corriente"></div>
+      <datalist id="pdListaTipos">
+        <option value="Cuenta Corriente"></option><option value="Cuenta Vista"></option><option value="CuentaRUT"></option>
+        <option value="Cuenta de Ahorro"></option><option value="Chequera Electrónica"></option>
+      </datalist>
+      <div class="form-item"><label>Número de cuenta *</label><input type="text" id="pd_cuenta" maxlength="40" inputmode="numeric" autocomplete="off" placeholder="Ej: 00012345678"></div>
+      <div class="form-item"><label>Correo electrónico de la cuenta (opcional)</label><input type="email" id="pd_correo" maxlength="80" autocomplete="off" placeholder="Ej: pagos@econativo.cl"></div>
+      <div id="pdEstado" style="font-size:11px;color:var(--ts);margin-top:4px;min-height:14px"></div>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <button class="bs2" style="flex:1" onclick="closeMod('pagoDatosModal')">Cancelar</button>
+        <button class="bc2" style="flex:1.3;background:var(--ok);color:#fff;border:none" onclick="guardarPagoDatosForm()"><i class="ti ti-device-floppy"></i> Guardar</button>
       </div>
     </div>
   </div>
@@ -12016,6 +12050,133 @@ function _coResumenTexto(){
   return (cartaOnline.cats||[]).length+' categoría(s) · '+t.length+' producto(s) · '+a.length+' visible(s) para el cliente';
 }
 
+/* ══════════════════════════════════════════════════════════════════════
+   DATOS DE TRANSFERENCIA (los que se le envían al cliente por WhatsApp)
+   Viven en su PROPIA fila de econativo_state (key='pago_datos'), NO dentro
+   de carta_online: esa fila la descarga el teléfono del cliente para ver el
+   menú, y estos datos solo los necesita el local. Solo el administrador los
+   edita; se sincronizan entre equipos como todo lo demás.
+   ══════════════════════════════════════════════════════════════════════ */
+const PAGO_DATOS_KEY='pago_datos';
+const _PD_ETIQ={titular:'Nombre del titular',rut:'RUT del titular',banco:'Banco',tipo:'Tipo de cuenta',cuenta:'Número de cuenta',correo:'Correo electrónico'};
+const _PD_OBLIG=['titular','rut','banco','tipo','cuenta'];   /* el correo es opcional */
+let pagoDatos={v:1,titular:'',rut:'',banco:'',tipo:'',cuenta:'',correo:'',updated:0};
+let _pdCargado=false,_pdTs=0,_pdCargando=null;
+function _pdNormalizar(p){
+  const out={v:1,updated:(p&&+p.updated)||0};
+  Object.keys(_PD_ETIQ).forEach(k=>{ out[k]=String((p&&p[k])||'').replace(/\s+/g,' ').trim().slice(0,80); });
+  return out;
+}
+function _pdCompleto(p){ p=p||pagoDatos; return _PD_OBLIG.every(k=>!!p[k]); }
+function _pdFaltantes(p){ p=p||pagoDatos; return _PD_OBLIG.filter(k=>!p[k]).map(k=>_PD_ETIQ[k]); }
+function _pdResumenHTML(){
+  if(!_pdCargado)return '<span style="color:var(--tl)">Cargando…</span>';
+  if(!_pdCompleto())return '<span style="color:var(--wn);font-weight:700"><i class="ti ti-alert-triangle" style="font-size:11px"></i> Sin configurar</span> · falta: '+_esc(_pdFaltantes().join(', '));
+  const c=pagoDatos.cuenta||'', fin=c.length>4?('···'+c.slice(-4)):c;
+  return '<span style="color:var(--ok);font-weight:700"><i class="ti ti-check" style="font-size:11px"></i> Configurados</span> · '+_esc(pagoDatos.banco)+' · '+_esc(pagoDatos.tipo)+' '+_esc(fin)+' · '+_esc(pagoDatos.titular);
+}
+function cargarPagoDatos(silencioso){
+  if(_pdCargando)return _pdCargando;
+  const tarea=(async()=>{
+    try{
+      if(!_sb){await initSupabase();}
+      if(!_sb)return false;
+      const {data,error}=await _sb.from('econativo_state').select('payload').eq('key',PAGO_DATOS_KEY).maybeSingle();
+      if(error)throw error;
+      if(data&&data.payload)pagoDatos=_pdNormalizar(data.payload);
+      _pdCargado=true; _pdTs=Date.now();
+      return true;
+    }catch(e){
+      if(!silencioso)showToast('No se pudieron leer los datos de pago'+(e&&e.message?': '+e.message:''),'del');
+      console.warn('[Datos de pago] no se pudo leer:',e&&e.message);
+      return false;
+    }
+  })();
+  _pdCargando=tarea;
+  tarea.then(()=>{_pdCargando=null;},()=>{_pdCargando=null;});
+  return tarea;
+}
+async function guardarPagoDatos(){
+  if(cRole!=='admin'){showToast('Solo el administrador puede cambiar los datos de pago','del');return false;}
+  try{
+    if(!_sb){await initSupabase();}
+    if(!_sb){showToast('Sin conexión: los datos de pago no se guardaron','del');return false;}
+    pagoDatos=_pdNormalizar(pagoDatos);
+    pagoDatos.updated=Date.now();
+    const payload=Object.assign({},pagoDatos,{src:_deviceId});
+    const {error}=await _sb.from('econativo_state').upsert({key:PAGO_DATOS_KEY,payload:payload,updated_at:new Date().toISOString()});
+    if(error)throw error;
+    _pdCargado=true; _pdTs=Date.now();
+    return true;
+  }catch(e){ showToast('No se pudieron guardar los datos de pago'+(e&&e.message?': '+e.message:''),'del'); return false; }
+}
+/* ── Ventana para ingresar / editar los datos (solo administrador) ── */
+function openPagoDatos(){
+  if(cRole!=='admin'){showToast('Pídele al administrador que configure los datos de transferencia','del');return;}
+  const pintar=()=>{
+    Object.keys(_PD_ETIQ).forEach(k=>{ const el=$('pd_'+k); if(el)el.value=pagoDatos[k]||''; });
+    const e=$('pdEstado'); if(e){e.style.color='var(--ts)';e.textContent=pagoDatos.updated?('Última actualización: '+new Date(pagoDatos.updated).toLocaleString('es-CL')):'Todavía no se han guardado datos de transferencia.';}
+  };
+  openMod('pagoDatosModal');
+  pintar();
+  if(!_pdCargado||Date.now()-_pdTs>30000)cargarPagoDatos(true).then(()=>{ if($('pagoDatosModal')&&$('pagoDatosModal').classList.contains('open'))pintar(); });
+}
+async function guardarPagoDatosForm(){
+  if(cRole!=='admin'){showToast('Solo el administrador puede cambiar los datos de pago','del');return;}
+  const prev=Object.assign({},pagoDatos);
+  Object.keys(_PD_ETIQ).forEach(k=>{ const el=$('pd_'+k); if(el)pagoDatos[k]=String(el.value||'').replace(/\s+/g,' ').trim().slice(0,80); });
+  const faltan=_pdFaltantes();
+  if(faltan.length){
+    pagoDatos=prev;
+    showToast('Falta completar: '+faltan.join(', '),'del');
+    const k=_PD_OBLIG.find(x=>!String(($('pd_'+x)&&$('pd_'+x).value)||'').trim());
+    if(k&&$('pd_'+k))$('pd_'+k).focus();
+    return;
+  }
+  const e=$('pdEstado'); if(e){e.style.color='var(--ts)';e.textContent='Guardando…';}
+  const ok=await guardarPagoDatos();
+  if(!ok){ pagoDatos=prev; if(e){e.style.color='var(--er)';e.textContent='No se pudo guardar. Revisa la conexión e intenta otra vez.';} return; }
+  const r=$('pdResumen'); if(r)r.innerHTML=_pdResumenHTML();
+  showToast('Datos de transferencia guardados ✓','ok');
+  closeMod('pagoDatosModal');
+}
+/* ── Teléfono del cliente: 9 dígitos chilenos ── */
+function _telNorm(x){
+  let d=String(x==null?'':x).replace(/\D+/g,'');
+  if(d.length===12&&d.slice(0,3)==='056')d=d.slice(3);
+  if(d.length===11&&d.slice(0,2)==='56')d=d.slice(2);
+  return d.slice(0,11);
+}
+function _telFmt(x){ const d=_telNorm(x); return d.length===9?(d.slice(0,1)+' '+d.slice(1,5)+' '+d.slice(5)):d; }
+/* Formato internacional para el enlace de WhatsApp: 9 dígitos → 56 + número */
+function _telIntl(x){ const d=_telNorm(x); if(d.length===9)return '56'+d; if(d.length===11&&d.slice(0,2)==='56')return d; return ''; }
+
+/* ── Copiar el enlace de la página de pedidos (QR) al portapapeles ── */
+function copiarEnlacePedidos(btnId){
+  const url=_coURL();
+  const btn=btnId?$(btnId):null;
+  const original=btn?btn.innerHTML:'';
+  const listo=()=>{
+    showToast('Enlace copiado ✓ — pégalo en WhatsApp, un correo o donde quieras','ok');
+    if(btn){
+      btn.innerHTML='<i class="ti ti-check"></i> ¡Copiado!';
+      setTimeout(()=>{ if(btn)btn.innerHTML=original; },2200);
+    }
+  };
+  const aMano=()=>{
+    const ta=document.createElement('textarea');
+    ta.value=url; ta.setAttribute('readonly','');
+    ta.style.cssText='position:fixed;top:0;left:0;opacity:0';
+    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0,url.length);
+    let ok=false;
+    try{ ok=document.execCommand('copy'); }catch(e){ ok=false; }
+    document.body.removeChild(ta);
+    if(ok)listo(); else showToast('No se pudo copiar automáticamente. El enlace es: '+url,'del');
+  };
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(url).then(listo).catch(aMano);
+  else aMano();
+}
+
 /* ── Pantalla de administración del MENÚ EN LÍNEA ── */
 function renderCartaOnline(){
   const el=$('cartaOnlineContent'); if(!el)return;
@@ -12036,6 +12197,7 @@ function renderCartaOnline(){
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <a class="btn-add-sm" style="background:var(--inf);text-decoration:none;color:#fff" href="${url}" target="_blank" rel="noopener"><i class="ti ti-external-link" style="font-size:12px"></i> Ver la página</a>
             <button class="btn-add-sm" onclick="openRemQR()"><i class="ti ti-qrcode" style="font-size:12px"></i> Ver / imprimir QR</button>
+            <button id="coCopiar" class="btn-add-sm" style="background:var(--ok)" onclick="copiarEnlacePedidos('coCopiar')"><i class="ti ti-copy" style="font-size:12px"></i> Copiar enlace</button>
           </div>
           <label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-size:12.5px;color:var(--tm);cursor:pointer">
             <input type="checkbox" ${cartaOnline.abierto!==false?'checked':''} onchange="coSetAbierto(this.checked)" style="width:17px;height:17px;accent-color:var(--ok)">
@@ -12056,6 +12218,16 @@ function renderCartaOnline(){
         <span style="flex:1"></span>
         <span id="coEstado" style="font-size:11px;color:var(--ok);font-weight:600"></span>
       </div>
+    </div>
+
+    <div style="background:var(--wh);border:1px solid var(--br);border-radius:var(--rl);padding:.8rem 1rem;margin-bottom:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <i class="ti ti-building-bank" style="font-size:18px;color:var(--bm)"></i>
+      <div style="flex:1;min-width:190px">
+        <div style="font-size:12.5px;font-weight:700;color:var(--bd)">Datos de transferencia</div>
+        <div id="pdResumen" style="font-size:11px;color:var(--ts);margin-top:2px">${_pdResumenHTML()}</div>
+      </div>
+      <button class="btn-add-sm" onclick="openPagoDatos()"><i class="ti ti-building-bank" style="font-size:12px"></i> Agregar datos de pago</button>
+      <span style="font-size:10.5px;color:var(--tl);flex-basis:100%">Se envían al cliente por WhatsApp desde la bandeja de pedidos a distancia. No se publican en la página del cliente.</span>
     </div>
 
     <div style="background:var(--wh);border:1px solid var(--br);border-radius:var(--rl);padding:.8rem 1rem;margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -12091,6 +12263,7 @@ function renderCartaOnline(){
   `;
   const mini=$('coQRMini');
   if(mini)mini.innerHTML=_qrSVG(url)||'<div style="font-size:10px;color:#999;padding:8px">QR no disponible</div>';
+  cargarPagoDatos(true).then(()=>{ const r=$('pdResumen'); if(r)r.innerHTML=_pdResumenHTML(); });
 }
 function coSetAbierto(v){ cartaOnline.abierto=!!v; coTocar(); showToast(v?'Los clientes pueden pedir ✓':'Pedidos a distancia pausados', v?'ok':'del'); }
 function coAddCat(){
@@ -12210,6 +12383,7 @@ function _remIngestar(key,p){
     id:id,tableId:null,type:'remoto',remoto:true,
     remNum:String((p&&p.num)||'').slice(0,8),remKey:String(key),
     waiter:'',clientId:null,clientName:String((p&&p.nombre)||'').trim().slice(0,40),
+    clientPhone:_telNorm((p&&p.fono)||''),
     remNota:String((p&&p.nota)||'').trim().slice(0,200),
     time:(+p.ts||Date.now()),status:'pending',tip:0,pago:'efectivo',
     items:items,stockDescontado:false,_kv:2,rmItems:{}
@@ -12239,6 +12413,9 @@ async function _remBuscarNuevos(){
     if(!_sb){await initSupabase();}
     if(!_sb)return 0;
     if(!_coCargado)await cargarCartaOnline(true);
+    /* Datos de transferencia: se leen una vez y se refrescan cada 2 minutos, así
+       un cambio hecho en otro equipo llega al botón de WhatsApp sin recargar. */
+    if(!_pdCargado||Date.now()-_pdTs>120000)cargarPagoDatos(true);
     const {data,error}=await _sb.from('econativo_state')
       .select('key,payload').like('key',REM_PREFIJO+'%').eq('payload->>estado','nuevo').limit(40);
     if(error)throw error;
@@ -12292,12 +12469,23 @@ function renderRemOrders(){
   box.innerHTML='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:9px">'+list.map(o=>{
     const total=oUnpaid(o);
     const revisar=(o.items||[]).some(it=>it&&it.revisar);
+    const tel=_telNorm(o.clientPhone);
     return `<div style="background:var(--wh);border:1px solid var(--inf);border-left:4px solid var(--inf);border-radius:var(--rl);padding:.75rem .85rem">
       <div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap">
         <span style="font-size:13.5px;font-weight:800;color:var(--inf)">${o.remNum?('#'+_esc(o.remNum)):'A distancia'}</span>
-        ${o.clientName?`<span style="font-size:12px;font-weight:700;color:var(--tm)">${_esc(o.clientName)}</span>`:''}
         <span style="flex:1"></span>
         <span style="font-size:10px;color:var(--ts)"><i class="ti ti-clock" style="font-size:9px"></i> ${elapsed(o.time||Date.now())}</span>
+      </div>
+      <div style="margin-top:5px;background:var(--cr);border:1px solid var(--br);border-radius:var(--r);padding:6px 8px">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <i class="ti ti-user" style="font-size:13px;color:var(--bm)"></i>
+          <span style="font-size:12.5px;font-weight:700;color:var(--tm)">${o.clientName?_esc(o.clientName):'<span style="color:var(--tl);font-weight:400">Sin nombre</span>'}</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:4px">
+          <i class="ti ti-phone" style="font-size:13px;color:var(--bm)"></i>
+          ${tel?`<a href="tel:+${_esc(_telIntl(tel)||tel)}" style="font-size:12.5px;font-weight:700;color:var(--tm);text-decoration:none;letter-spacing:.3px">${_esc(_telFmt(tel))}</a>`:'<span style="font-size:12px;color:var(--tl)">Sin teléfono</span>'}
+          ${tel?`<button onclick="enviarDatosPago('${o.id}')" title="Abre WhatsApp con los datos de transferencia, el detalle del pedido y el total ya escritos" style="padding:5px 10px;background:#25D366;color:#fff;border:none;border-radius:20px;font-size:11px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:5px"><i class="ti ti-brand-whatsapp" style="font-size:13px"></i> Enviar datos de pago</button>`:''}
+        </div>
       </div>
       <div style="margin-top:5px;border-top:1px dashed var(--br);padding-top:5px">
         ${(o.items||[]).map(it=>`<div style="font-size:11px;color:var(--ts);display:flex;justify-content:space-between;gap:6px;padding:1px 0">
@@ -12327,6 +12515,76 @@ function cobrarRemoto(id){
   currentAccountId=o.id;
   window._remCobrando=o.id;
   cobrarYCerrar();
+}
+/* ════════ «ENVIAR DATOS DE PAGO» POR WHATSAPP ════════
+   Arma el mensaje completo (datos de transferencia + detalle del pedido +
+   total) y abre WhatsApp con el texto YA ESCRITO en la conversación del
+   cliente. El envío lo hace la persona: nunca se manda solo.
+   Los acentos y emojis se escriben por punto de código, igual que el resto de
+   los mensajes de WhatsApp de la app, para que no dependan de la codificación
+   con la que el servidor sirva el archivo. */
+function _waMsgDatosPago(o){
+  const e=String.fromCodePoint;
+  const p=pagoDatos;
+  const nombre=String((o&&o.clientName)||'').trim();
+  const L=[];
+  L.push('Hola'+(nombre?(', '+nombre):'')+'. '+e(0x1F44B));
+  L.push('');
+  L.push(e(0xA1)+'Gracias por realizar tu pedido en EcoNativo! '+e(0x2615));
+  L.push('');
+  L.push('Te compartimos los datos para realizar el pago mediante transferencia bancaria:');
+  L.push('');
+  L.push('*DATOS DE TRANSFERENCIA*');
+  L.push('');
+  L.push('Titular: '+p.titular);
+  L.push('RUT: '+p.rut);
+  L.push('Banco: '+p.banco);
+  L.push('Tipo de cuenta: '+p.tipo);
+  L.push('N'+e(0xFA)+'mero de cuenta: '+p.cuenta);
+  if(p.correo)L.push('Correo: '+p.correo);
+  L.push('');
+  L.push('*DETALLE DE TU PEDIDO*');
+  L.push('');
+  (o.items||[]).forEach(it=>{
+    if(!it)return;
+    const q=Math.max(1,parseInt(it.qty,10)||1);
+    L.push(String(it.name||'')+' x '+q+' '+e(0x2014)+' '+fmt((+it.price||0)*q));
+  });
+  L.push('');
+  L.push('*TOTAL A PAGAR: '+fmt(oUnpaid(o))+'*');
+  L.push('');
+  L.push('Una vez realizada la transferencia, por favor env'+e(0xED)+'anos tu comprobante de dep'+e(0xF3)
+    +'sito o transferencia por este mismo WhatsApp para confirmar tu pedido y comenzar a prepararlo.');
+  L.push('');
+  L.push(e(0xA1)+'Muchas gracias por preferir EcoNativo! '+e(0x2764)+e(0xFE0F));
+  return L.join('\n');
+}
+function enviarDatosPago(id){
+  const o=getOrder(id);
+  if(!o){showToast('Ese pedido a distancia ya no está disponible','del');return;}
+  const tel=_telIntl(o.clientPhone);
+  if(!tel){showToast('Este pedido no trae un teléfono válido, así que no se puede abrir WhatsApp','del');return;}
+  if(!(o.items||[]).length){showToast('El pedido no tiene productos','del');return;}
+  /* Si todavía no se leyeron los datos de transferencia, se leen y se sigue. */
+  if(!_pdCargado){
+    showToast('Buscando los datos de transferencia…');
+    cargarPagoDatos(true).then(()=>_waAbrirDatosPago(o,tel));
+    return;
+  }
+  _waAbrirDatosPago(o,tel);
+}
+function _waAbrirDatosPago(o,tel){
+  /* Sin datos de transferencia no se arma un mensaje incompleto: se avisa y se
+     abre directamente la ventana para completarlos. */
+  if(!_pdCompleto()){
+    showToast('Faltan los datos de transferencia: '+_pdFaltantes().join(', '),'del');
+    if(cRole==='admin')openPagoDatos();
+    return;
+  }
+  const url='https://wa.me/'+tel+'?text='+encodeURIComponent(_waMsgDatosPago(o));
+  const w=window.open(url,'_blank','noopener');
+  if(!w){showToast('Permite las ventanas emergentes para abrir WhatsApp','del');return;}
+  showToast('WhatsApp abierto con el mensaje listo · solo toca Enviar','ok');
 }
 function eliminarRemoto(id){
   const o=getOrder(id); if(!o)return;
