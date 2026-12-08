@@ -577,6 +577,26 @@ body.dark .info-note b{color:#7fb0e0}
           <div><div style="font-size:14px;font-weight:700;color:var(--inf)">Mostrador</div><div style="font-size:11px;color:var(--ts)">Venta directa · sin mesa</div></div>
           <i class="ti ti-chevron-right" style="color:var(--inf);font-size:16px;margin-left:auto" aria-hidden="true"></i>
         </div>
+        <div class="sdiv" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span style="display:flex;align-items:center;gap:6px"><i class="ti ti-device-mobile" style="font-size:14px;color:var(--inf)" aria-hidden="true"></i> Pedidos a distancia</span>
+          <span id="remCount" style="font-size:11px;color:var(--inf);font-weight:700;text-transform:none;letter-spacing:0"></span>
+          <span style="flex:1"></span>
+          <div style="display:flex;align-items:center;gap:8px;background:var(--cr);border:1px solid var(--br);border-radius:20px;padding:4px 11px">
+            <button id="remIcon" onclick="toggleRemMute()" title="Silenciar / activar SOLO el aviso de pedidos a distancia" style="background:none;border:none;cursor:pointer;color:var(--inf);font-size:15px;line-height:1;padding:0;display:flex"><i class="ti ti-volume"></i></button>
+            <input id="remVol" type="range" min="0" max="100" step="5" oninput="setRemVol(this.value)" title="Volumen del aviso de pedidos a distancia (independiente del de cocina)" style="width:100px;accent-color:var(--inf)">
+            <span id="remVolPct" style="font-size:11px;color:var(--ts);font-weight:600;min-width:34px;text-align:right;text-transform:none;letter-spacing:0">50%</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:7px;background:var(--cr);border:1px solid var(--br);border-radius:20px;padding:4px 11px;flex-wrap:wrap">
+            <i class="ti ti-repeat" style="font-size:14px;color:var(--inf);line-height:1"></i>
+            <select id="remRep" onchange="setRemRep(this.value)" title="Cuántas veces suena el aviso por cada pedido a distancia nuevo" style="border:1px solid var(--br);border-radius:6px;background:var(--wh);color:var(--tm);font-size:12px;font-weight:700;padding:2px 5px;cursor:pointer">
+              <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="5">5</option><option value="10">10</option><option value="15">15</option><option value="20">20</option>
+            </select>
+            <button onclick="probarAvisoRemoto()" title="Suena con el volumen y las repeticiones elegidas aquí" style="background:none;border:1px solid var(--br);border-radius:6px;cursor:pointer;color:var(--ts);font-size:11px;padding:2px 8px;white-space:nowrap;text-transform:none;letter-spacing:0"><i class="ti ti-bell" style="font-size:12px;vertical-align:-1px"></i> Probar aviso</button>
+            <span id="remWarn" style="display:none;font-size:10.5px;color:var(--wn);font-weight:700;white-space:nowrap;text-transform:none;letter-spacing:0"><i class="ti ti-alert-triangle" style="font-size:12px;vertical-align:-1px"></i> Toca «Probar aviso» para activar el sonido</span>
+          </div>
+          <button onclick="openRemQR()" title="Mostrar el código QR para que los clientes pidan" style="display:flex;align-items:center;gap:5px;padding:5px 12px;border:none;color:#fff;background:var(--inf);border-radius:20px;cursor:pointer;font-size:11px;font-weight:700;text-transform:none;letter-spacing:0"><i class="ti ti-qrcode" style="font-size:14px"></i> QR para clientes</button>
+        </div>
+        <div id="remList"></div>
         <div class="sdiv">Mesas</div>
         <div class="tables-wrap" id="tablesGrid"><div class="tc free" onclick="tableClick(1)">
       <div class="tn">1</div>
@@ -638,6 +658,10 @@ body.dark .info-note b{color:#7fb0e0}
       </div>
 
       <!-- PEDIDO -->
+      <div class="page" id="page-cartaonline">
+        <div class="pt">Menú en línea</div>
+        <div id="cartaOnlineContent"></div>
+      </div>
       <div class="page" id="page-order">
         <button class="bk" onclick="backFromOrder()"><i class="ti ti-arrow-left" aria-hidden="true"></i> Volver</button>
         <div class="op-desk">
@@ -1263,6 +1287,19 @@ body.dark .info-note b{color:#7fb0e0}
   </div>
 </div></div>
 
+  <div class="ov" id="remQRModal">
+    <div class="mb" style="max-width:380px;width:100%;text-align:center">
+      <h3 style="margin-bottom:.7rem"><i class="ti ti-qrcode" style="color:var(--inf)"></i> Pedidos a distancia</h3>
+      <div id="remQRBox" style="width:250px;height:250px;margin:0 auto;background:#fff;border:1px solid var(--br);border-radius:12px;padding:10px;box-sizing:border-box"></div>
+      <div id="remQRUrl" style="font-size:11px;color:var(--ts);margin-top:8px;word-break:break-all"></div>
+      <div style="font-size:11.5px;color:var(--tl);margin-top:8px;line-height:1.45">El cliente escanea, elige del menú en línea y confirma. El pedido llega a esta misma pantalla.</div>
+      <div style="display:flex;gap:8px;margin-top:1rem">
+        <button class="bs2" style="flex:1" onclick="closeMod('remQRModal')">Cerrar</button>
+        <button class="bc2" style="flex:1;background:var(--inf);color:#fff;border:none" onclick="imprimirRemQR()"><i class="ti ti-printer"></i> Imprimir</button>
+      </div>
+    </div>
+  </div>
+
 <script>
 /* ── UTILS ── */
 const $=id=>document.getElementById(id);
@@ -1275,6 +1312,15 @@ function _itemTimerText(it){if(it&&it.kStart&&it.kEnd)return _fmtDur(it.kEnd-it.
 function ftime(ts){return new Date(ts).toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})}
 function fdate(ts){return new Date(ts).toLocaleDateString('es-CL')}
 function getTable(id){return tables.find(t=>t.id===id)}
+/* Etiqueta del ORIGEN de un pedido. Un solo lugar para que el nombre sea el mismo
+   en pantalla, en la caja, en el historial y en el Excel:
+   mesa → «Mesa 4» · mostrador → «Mostrador» · pedido por QR → «A distancia #4821». */
+function _lugarDe(o){
+  if(!o)return 'Mostrador';
+  if(o.tableId)return 'Mesa '+o.tableId;
+  if(o.remoto)return 'A distancia'+(o.remNum?(' #'+o.remNum):'');
+  return 'Mostrador';
+}
 function getOrder(id){return orders.find(o=>o.id===id)}
 function oTotal(o){return o.items.reduce((s,i)=>s+i.price*i.qty,0)}
 /* ── PAGOS PARCIALES POR DIVISIÓN DE CUENTA ──────────────────────────────────────
@@ -1460,11 +1506,11 @@ function pedirAvisos(){
     });
   }catch(e){}
 }
-function _avisoMostrar(id,texto){
+function _avisoMostrar(id,texto,titulo){
   try{
     if(!('Notification' in window)||Notification.permission!=='granted')return;
     if(!document.hidden)return;              /* si la pestaña está a la vista, basta la campana */
-    const av=new Notification('EcoNativo · Cocina',{body:texto,tag:String(id),requireInteraction:true});
+    const av=new Notification(titulo||'EcoNativo · Cocina',{body:texto,tag:String(id),requireInteraction:true});
     av.onclick=function(){ try{window.focus();}catch(e){} try{av.close();}catch(e){} };
     _avisos[String(id)]=av;
   }catch(e){}
@@ -1481,6 +1527,46 @@ function probarCampana(){
   _alertaSonar('prueba',_alarmRep);
   showToast('Probando · '+_alarmRep+(_alarmRep===1?' toque':' toques')+' al '+_alarmVol+'%','ok');
   _updateAlarmUI();
+}
+/* ═══════════════════════════════════════════════════════════════════════
+   AVISO DE «PEDIDOS A DISTANCIA» — COMPLETAMENTE INDEPENDIENTE DE COCINA
+   · Tiene su PROPIO volumen y sus PROPIAS repeticiones, guardados en claves
+     distintas (econativo_rem_vol / econativo_rem_rep). Mover o silenciar uno
+     NUNCA toca el otro: no comparten ninguna variable.
+   · Reutiliza el mismo motor de sonido (_alertaSonar), que programa todo en
+     el reloj de audio: por eso también suena con la pestaña en segundo plano.
+   ═══════════════════════════════════════════════════════════════════════ */
+let _remVol=(()=>{ try{const v=localStorage.getItem('econativo_rem_vol');return v==null?50:Math.max(0,Math.min(100,parseInt(v)||0));}catch(e){return 50;} })();
+let _remRep=(()=>{ try{const v=parseInt(localStorage.getItem('econativo_rem_rep'),10);return _ALARM_REPS.indexOf(v)>=0?v:3;}catch(e){return 3;} })();
+function _remPeak(){ return (_remVol/100)*0.8; }
+function setRemVol(v){
+  _remVol=Math.max(0,Math.min(100,parseInt(v)||0));
+  try{localStorage.setItem('econativo_rem_vol',String(_remVol));}catch(e){}
+  _updateRemUI();
+}
+function toggleRemMute(){ setRemVol(_remVol>0?0:50); }
+function setRemRep(v){
+  const x=parseInt(v,10);
+  _remRep=_ALARM_REPS.indexOf(x)>=0?x:1;
+  try{localStorage.setItem('econativo_rem_rep',String(_remRep));}catch(e){}
+  _updateRemUI();
+}
+function _updateRemUI(){
+  const sl=$('remVol'),pct=$('remVolPct'),ic=$('remIcon'),rp=$('remRep');
+  if(sl&&sl.value!=String(_remVol))sl.value=_remVol;
+  if(pct)pct.textContent=_remVol+'%';
+  if(ic)ic.innerHTML=_remVol===0?'<i class="ti ti-volume-off"></i>':_remVol<=40?'<i class="ti ti-volume-2"></i>':'<i class="ti ti-volume"></i>';
+  if(rp&&rp.value!=String(_remRep))rp.value=String(_remRep);
+  const wn=$('remWarn');
+  if(wn)wn.style.display=(_audioCtx&&_audioCtx.state==='running')?'none':'';
+}
+function probarAvisoRemoto(){
+  _bellDespertar();
+  _alertaParar('prueba-rem');
+  if(_remPeak()<=0){showToast('El aviso de pedidos a distancia está silenciado: sube su volumen','del');return;}
+  _alertaSonar('prueba-rem',_remRep,_remPeak());
+  showToast('Probando pedidos a distancia · '+_remRep+(_remRep===1?' toque':' toques')+' al '+_remVol+'%','ok');
+  _updateRemUI();
 }
 /* Popup visual SIN sonido (para avisos que no son "Enviar a cocina") */
 function showBell(msg){
@@ -1936,7 +2022,7 @@ function setFontScale(dir){
 /* ── NAV ── */
 const TABS={
   waiter:[{id:'tables',label:'Mesas',icon:'ti-layout-grid'},{id:'order',label:'Pedido',icon:'ti-shopping-cart'},{id:'clients',label:'Clientes',icon:'ti-users'},{id:'catalogo',label:'Biblioteca',icon:'ti-library'},{id:'biblioteca',label:'Venta de Libros',icon:'ti-books'}],
-  admin:[{id:'dashboard',label:'Inicio',icon:'ti-home'},{id:'tables',label:'Mesas',icon:'ti-layout-grid'},{id:'order',label:'Pedido',icon:'ti-shopping-cart'},{id:'kitchen',label:'Cocina',icon:'ti-chef-hat'},{id:'clients',label:'Clientes',icon:'ti-users'},{id:'caja',label:'Caja',icon:'ti-cash'},{id:'stats',label:'Estadísticas',icon:'ti-chart-bar'},{id:'recipes',label:'Recetas',icon:'ti-tools-kitchen-2'},{id:'carta',label:'Carta',icon:'ti-book'},{id:'cartapdf',label:'Carta PDF',icon:'ti-qrcode'},{id:'inventory',label:'Inventario',icon:'ti-package'},{id:'catalogo',label:'Biblioteca',icon:'ti-library'},{id:'biblioteca',label:'Venta de Libros',icon:'ti-books'},{id:'staff',label:'Personal',icon:'ti-id-badge'}],
+  admin:[{id:'dashboard',label:'Inicio',icon:'ti-home'},{id:'tables',label:'Mesas',icon:'ti-layout-grid'},{id:'order',label:'Pedido',icon:'ti-shopping-cart'},{id:'kitchen',label:'Cocina',icon:'ti-chef-hat'},{id:'clients',label:'Clientes',icon:'ti-users'},{id:'caja',label:'Caja',icon:'ti-cash'},{id:'stats',label:'Estadísticas',icon:'ti-chart-bar'},{id:'recipes',label:'Recetas',icon:'ti-tools-kitchen-2'},{id:'carta',label:'Carta',icon:'ti-book'},{id:'cartapdf',label:'Carta PDF',icon:'ti-qrcode'},{id:'cartaonline',label:'Menú en línea',icon:'ti-device-mobile'},{id:'inventory',label:'Inventario',icon:'ti-package'},{id:'catalogo',label:'Biblioteca',icon:'ti-library'},{id:'biblioteca',label:'Venta de Libros',icon:'ti-books'},{id:'staff',label:'Personal',icon:'ti-id-badge'}],
   kitchen:[{id:'kitchen',label:'Cocina',icon:'ti-chef-hat'}]
 };
 
@@ -1962,6 +2048,7 @@ function navTo(id){
     recipes:()=>{renderRecipes();goPage('recipes')},
     carta:()=>{renderCarta();goPage('carta')},
     cartapdf:()=>{renderCartaPdf();goPage('cartapdf')},
+    cartaonline:()=>{renderCartaOnline();goPage('cartaonline')},
     inventory:()=>{renderInv();goPage('inventory')},
     catalogo:()=>{goPage('catalogo');if(typeof loadBookCatalog==='function'&&!_catLoaded)loadBookCatalog();renderCatalogo();},
     biblioteca:()=>{renderBiblioteca();goPage('biblioteca')},
@@ -2026,6 +2113,7 @@ function renderTables(){
       ${canceledOrders.length?`<div style="font-size:10px;color:var(--er);margin-top:2px"><i class="ti ti-x-circle" style="font-size:9px"></i> cobro pendiente</div>`:''}
     </div>`;
   }).join('');
+  renderRemOrders();
 }
 
 /* ════════ CAMBIAR MESA — trasladar pedido completo o parcial a otra mesa ════════
@@ -2571,7 +2659,7 @@ function cobrarYCerrar(){
   const modal=document.createElement('div');
   modal.className='ov';modal.id='cobrarModal';modal.style.cssText='display:flex;z-index:9999';
   modal.innerHTML=`<div class="mb" style="max-width:360px;width:100%">
-    <h3 style="margin-bottom:.8rem"><i class="ti ti-receipt" style="color:var(--bm)"></i> Cobrar ${o.tableId?'Mesa '+o.tableId:'Mostrador'}</h3>
+    <h3 style="margin-bottom:.8rem"><i class="ti ti-receipt" style="color:var(--bm)"></i> Cobrar ${_lugarDe(o)}</h3>
     <div style="margin-bottom:.6rem">
       ${(o.items||[]).map(it=>{
         const _pg=_paidQtyOf(o,it.uid), _pd=_pendQtyOf(o,it); let h='';
@@ -2814,6 +2902,9 @@ function _closeCobrar(){
   document.getElementById('cobrarModal')?.remove();
   /* El pedido de mostrador es ad-hoc (nunca entró en `orders`): basta descartarlo. */
   window._mcOrder=null;window._cobrarTempOid=null;
+  /* Si se estaba cobrando un pedido a distancia y se canceló, se suelta el puntero
+     de edición para que la vista de Pedido no quede apuntando a ese pedido. */
+  if(window._remCobrando){currentAccountId=null;window._remCobrando=null;}
 }
 function confirmarCobro(oid,sub){
   const o=(window._mcOrder&&window._mcOrder.id===oid)?window._mcOrder:getOrder(oid);
@@ -2822,7 +2913,7 @@ function confirmarCobro(oid,sub){
   if(!o.stockDescontado){descontarInventario(o.items);o.stockDescontado=true;}
   const tip=window._cobrarTip||0;
   const pago=window._cobrarPago||'efectivo';
-  const lugar=(o.tableId?'Mesa '+o.tableId:'Mostrador');
+  const lugar=(_lugarDe(o));
   /* HABER: se descuenta primero el crédito en dinero del cliente (lo que realmente queda
      en su saldo ahora mismo, por si se usó en otro equipo), y el descuento va sobre el resto. */
   const hab=(window._cobrarHaber||0)>0?_haberUsarDinero(o,Math.min(window._cobrarHaber||0,sub),'C-'+o.id,'Pago de '+lugar):0;
@@ -2856,13 +2947,14 @@ function confirmarCobro(oid,sub){
     if(!rem.length){t.status='free';t.waiter='';t.clientId=null;t.clientName='';}
   }
   if(o._mcTemp){totalOrdsIn++;delete o._mcTemp;}window._cobrarTempOid=null;window._mcOrder=null;
+  try{_alertaParar('rem:'+o.id);}catch(e){}window._remCobrando=null;   /* pedido a distancia cobrado → su aviso se calla */
   document.getElementById('cobrarModal')?.remove();
   /* Limpiar UI */
   const btnAC=$('btnAddClient');if(btnAC)btnAC.style.display='none';
   {const _bct=$('btnChangeTable');if(_bct)_bct.style.display='none';}
   const ma=$('mesaActions');if(ma)ma.style.display='none';
   cart=[];isMC=false;cTable=null;currentAccountId=null;
-  showToast((o.tableId?'Mesa '+o.tableId:'Mostrador')+' cobrada · '+fmt(total)+(hab>0?' (haber −'+fmt(hab)+')':'')+(disc>0?' (desc. −'+fmt(disc)+')':''),'ok');
+  showToast((_lugarDe(o))+' cobrada · '+fmt(total)+(hab>0?' (haber −'+fmt(hab)+')':'')+(disc>0?' (desc. −'+fmt(disc)+')':''),'ok');
   updateOCBadge();renderDashboard();renderTables();broadcastState();
   goPage('tables');
 }
@@ -2880,7 +2972,7 @@ function _buildReceiptCanvas(o,tip){
   ctx.fillStyle='#3D2B1F';ctx.font="700 24px 'DM Sans',sans-serif";ctx.fillText('EcoNativo',W/2,y);y+=24;
   ctx.fillStyle='#7A5C45';ctx.font="600 13px 'DM Sans',sans-serif";ctx.fillText('Detalle de compra',W/2,y);y+=24;
   ctx.textAlign='left';ctx.font="12px 'DM Sans',sans-serif";ctx.fillStyle='#7A5C45';
-  const meta=(o.tableId?('Mesa '+o.tableId):'Mostrador')+(o.waiter?(' · '+o.waiter):'');
+  const meta=(_lugarDe(o))+(o.waiter?(' · '+o.waiter):'');
   ctx.fillText(meta,pad,y);y+=16;
   ctx.fillText(new Date(o.closedAt||o.time||Date.now()).toLocaleString('es-CL'),pad,y);y+=14;
   ctx.strokeStyle='#DDD0B8';ctx.beginPath();ctx.moveTo(pad,y);ctx.lineTo(W-pad,y);ctx.stroke();y+=18;
@@ -3406,7 +3498,7 @@ function renderSplitModal(){
   const dMesa=_splitDiscMesa(o), dDado=_splitDiscDado(o);
   const hbCli=_haberClienteDe(o), hbMax=hbCli?_haberDinero(hbCli):0;
   const btn='padding:3px 9px;border-radius:20px;cursor:pointer;font-size:10px;font-weight:700;background:transparent';
-  let html=`<h3 style="margin-bottom:.7rem"><i class="ti ti-users" style="color:var(--bm)" aria-hidden="true"></i> Dividir cuenta · ${o.tableId?'Mesa '+o.tableId:'Mostrador'}</h3>`;
+  let html=`<h3 style="margin-bottom:.7rem"><i class="ti ti-users" style="color:var(--bm)" aria-hidden="true"></i> Dividir cuenta · ${_lugarDe(o)}</h3>`;
   html+=`<div style="background:var(--cr2);border-radius:var(--r);padding:.6rem .7rem;margin-bottom:.7rem;font-size:12px">
     <div class="dir"><span style="color:var(--ts)">Total de la mesa</span><span style="font-weight:700">${fmt(total)}</span></div>
     ${ya>0?`<div class="dir"><span style="color:var(--ok)">✓ Ya cobrado</span><span style="color:var(--ok);font-weight:700">${fmt(ya)}</span></div>`:''}
@@ -3577,7 +3669,7 @@ function _renderSplitPayModal(){
         return `<div class="dir"><span>${q>1?q+'× ':''}${it.name}<span style="font-size:10px;color:var(--ts)"> · ${fmt(it.price)} c/u</span></span><span style="font-weight:700">${fmt(q*it.price)}</span></div>`; }).join('');
   const tipBtn=p=>`<button onclick="setSplitPayTipPct(${p})" style="padding:4px 11px;border:1px solid ${(splitPayTipMode==='pct'&&(+splitPayTipVal)===p)?'var(--ok)':'var(--br)'};background:${(splitPayTipMode==='pct'&&(+splitPayTipVal)===p)?'var(--ok)':'transparent'};color:${(splitPayTipMode==='pct'&&(+splitPayTipVal)===p)?'#fff':'var(--ok)'};border-radius:20px;cursor:pointer;font-size:11px;font-weight:700">${p}%</button>`;
   m.innerHTML=`<div class="mb" style="max-width:380px;width:100%">
-    <h3 style="margin-bottom:.7rem"><i class="ti ti-receipt" style="color:var(--bm)" aria-hidden="true"></i> ${esIg?'Cobrar partes iguales':'Cobrar seleccionados'} · ${o.tableId?'Mesa '+o.tableId:'Mostrador'}</h3>
+    <h3 style="margin-bottom:.7rem"><i class="ti ti-receipt" style="color:var(--bm)" aria-hidden="true"></i> ${esIg?'Cobrar partes iguales':'Cobrar seleccionados'} · ${_lugarDe(o)}</h3>
     <div style="margin-bottom:.6rem">${det}</div>
     <div style="border-top:1px solid var(--br);padding-top:.6rem">
       <div class="dir"><span style="color:var(--ts)">Subtotal</span><span style="font-weight:700">${fmt(sub)}</span></div>
@@ -3638,7 +3730,7 @@ function splitConfirmPago(){
   const medio=splitPayMedio||'efectivo';
   const n=_splitPays(o).length+1;
   const ref=o.id+'-S'+n+'-'+_dSfx();
-  const lugar=`División ${o.tableId?'Mesa '+o.tableId:'Mostrador'}`;
+  const lugar=`División ${_lugarDe(o)}`;
   /* HABER primero (lo que de verdad quede en el saldo ahora), DESCUENTO sobre lo que queda */
   const hab=splitPayUsarHaber?_haberUsarDinero(o,Math.min(_haberDineroDisponible(o),sub),'S-'+ref,lugar):0;
   const desc=_splitDescDeParte(o,sub,hab), esMesaD=(_splitScope(o)==='mesa');
@@ -3672,7 +3764,7 @@ function _splitConfirmIguales(o){
   const N=Math.max(1,splitEqN|0), partes=Math.max(1,Math.min(splitEqK|0,N));
   const n=_splitPays(o).length+1;
   const ref=o.id+'-S'+n+'-'+_dSfx();
-  const lugar=`División ${o.tableId?'Mesa '+o.tableId:'Mostrador'}`;
+  const lugar=`División ${_lugarDe(o)}`;
   /* HABER primero, DESCUENTO sobre lo que queda (igual que en el cobro por productos) */
   const hab=splitPayUsarHaber?_haberUsarDinero(o,Math.min(_haberDineroDisponible(o),sub),'S-'+ref,lugar):0;
   const desc=_splitDescDeParte(o,sub,hab), esMesaD=(_splitScope(o)==='mesa');
@@ -3696,7 +3788,7 @@ function _splitConfirmIguales(o){
 function _askCloseAfterSplit(oid){
   const o=getOrder(oid); if(!o)return;
   if(document.getElementById('splitCloseModal'))return;
-  const lugar=o.tableId?('Mesa '+o.tableId):'Mostrador';
+  const lugar=_lugarDe(o);
   const m=document.createElement('div');
   m.className='ov'; m.id='splitCloseModal'; m.style.cssText='display:flex;z-index:10000';
   m.innerHTML=`<div class="mb" style="max-width:360px;width:100%">
@@ -3722,7 +3814,7 @@ function _splitCloseTable(oid){
   const t=getTable(o.tableId);
   if(t){ const rem=orders.filter(x=>x.tableId===o.tableId&&x.status!=='closed'); if(!rem.length){t.status='free';t.waiter='';t.clientId=null;t.clientName='';} }
   closeMod('splitModal');
-  showToast(`${o.tableId?'Mesa '+o.tableId:'Mostrador'} cerrada ✓`,'ok');
+  showToast(`${_lugarDe(o)} cerrada ✓`,'ok');
   renderDashboard(); renderTables(); broadcastState();
 }
 
@@ -3808,7 +3900,8 @@ function renderDashboard(){
     <div class="sc"><div class="sl"><i class="ti ti-list-numbers" style="font-size:11px;vertical-align:-1px;margin-right:2px"></i>Total Órdenes Ingresadas</div><div class="sv">${totalOrdsIn}</div><div class="ss">${active.length} activas ahora</div></div>
     <div class="sc hi"><div class="sl"><i class="ti ti-coin" style="font-size:11px;vertical-align:-1px;margin-right:2px"></i>Ventas del Día</div><div class="sv hi">${fmt(tv)}</div><div class="ss">${closedSales.length} transacciones cerradas</div></div>
     <div class="sc"><div class="sl"><i class="ti ti-receipt" style="font-size:11px;vertical-align:-1px;margin-right:2px"></i>Ticket Promedio</div><div class="sv">${fmt(ticket)}</div><div class="ss">ventas ÷ transacciones</div></div>
-    <div class="sc"><div class="sl"><i class="ti ti-building-store" style="font-size:11px;vertical-align:-1px;margin-right:2px"></i>Ventas Mostrador</div><div class="sv">${fmt(mcv)}</div><div class="ss">${closedSales.filter(s=>s.type==='mostrador').length} ventas takeaway</div></div>`;
+    <div class="sc"><div class="sl"><i class="ti ti-building-store" style="font-size:11px;vertical-align:-1px;margin-right:2px"></i>Ventas Mostrador</div><div class="sv">${fmt(mcv)}</div><div class="ss">${closedSales.filter(s=>s.type==='mostrador').length} ventas takeaway</div></div>
+    <div class="sc"><div class="sl"><i class="ti ti-device-mobile" style="font-size:11px;vertical-align:-1px;margin-right:2px"></i>Pedidos a Distancia</div><div class="sv">${fmt(closedSales.filter(s=>s.type==='remoto').reduce((a,o)=>a+oTotal(o),0))}</div><div class="ss">${closedSales.filter(s=>s.type==='remoto').length} cobrados · ${_remActivos().length} por cobrar</div></div>`;
 
   /* ── Kitchen Pipeline ──
      Cada sección y sus tarjetas usan un color hex distinto (tinte de fondo + borde
@@ -3823,7 +3916,7 @@ function renderDashboard(){
       ${list.length?list.map(o=>`<div class="or" onclick="openOD('${o.id}')" style="background:${color}1A;border-left:4px solid ${color}">
         <div class="otb" style="background:${color}30;color:${color}">${o.tableId||'MC'}</div>
         <div class="oi">
-          <div class="on">${o.tableId?'Mesa '+o.tableId:'Mostrador'} · <span style="color:var(--ts);font-weight:500">${o.waiter}</span></div>
+          <div class="on">${_lugarDe(o)} · <span style="color:var(--ts);font-weight:500">${o.waiter}</span></div>
           <div class="os">${o.items.map(i=>(i.qty>1?i.qty+'× ':'')+i.name).join(' · ')}</div>
         </div>
         <div style="text-align:right">
@@ -3845,7 +3938,7 @@ function renderDashboard(){
     ${recentClosed.length?recentClosed.map(s=>`<div class="or" style="background:#5e35351A;border-left:4px solid #5e3535">
       <div class="otb" style="background:#5e353530;color:#5e3535">${s.tableId||'MC'}</div>
       <div class="oi">
-        <div class="on">${s.tableId?'Mesa '+s.tableId:'Mostrador'} · <span style="color:var(--ts);font-weight:500">${s.waiter}</span></div>
+        <div class="on">${_lugarDe(s)} · <span style="color:var(--ts);font-weight:500">${s.waiter}</span></div>
         <div class="os">${s.items.map(i=>(i.qty>1?i.qty+'× ':'')+i.name).join(' · ')}</div>
       </div>
       <div style="text-align:right">
@@ -3871,7 +3964,7 @@ function openOD(id){
   const sub=oTotal(o),tip=o.tip||Math.round(sub*.1);
   const _hbo=Math.min(_haberDineroDisponible(o),oUnpaid(o)),_subH=Math.max(0,sub-_hbo);
   $('odContent').innerHTML=`<div class="od">
-    <h3>${o.tableId?'Mesa '+o.tableId:'Mostrador'} — ${o.id} ${o.status==='canceled'?'<span style="font-size:12px;color:var(--er);background:#FEF0F0;padding:2px 8px;border-radius:20px;font-weight:600">Cancelado</span>':''}</h3>
+    <h3>${_lugarDe(o)} — ${o.id} ${o.status==='canceled'?'<span style="font-size:12px;color:var(--er);background:#FEF0F0;padding:2px 8px;border-radius:20px;font-weight:600">Cancelado</span>':''}</h3>
     <div class="meta">Garzón: ${o.waiter} · ${ftime(o.time)} · ${elapsed(o.time)}</div>
     <div style="margin-bottom:.6rem">${o.items.map(i=>`<div class="dir"><span>${i.name}${i.qty>1?' ×'+i.qty:''} ${i.detail?'<span style="font-size:10px;color:var(--ts)">('+i.detail+')</span>':''} ${i.note?'<span style="font-size:10px;color:var(--wn);background:#FDF5E0;padding:1px 5px;border-radius:5px">'+i.note+'</span>':''}</span><span>${fmt(i.price*i.qty)}</span></div>`).join('')}</div>
     <div class="dts">
@@ -3904,7 +3997,7 @@ function closeOrd(id){
   /* Con pagos parciales de una división se cobra SOLO lo que falta (lo ya pagado no se re-cobra) */
   const _pend=oUnpaid(o);
   /* HABER: el crédito en dinero del cliente se descuenta de lo que falta por cobrar */
-  const _hab=_haberUsarDinero(o,Math.min(_haberDineroDisponible(o),_pend),'C-'+o.id,'Pago de '+(o.tableId?'Mesa '+o.tableId:'Mostrador'));
+  const _hab=_haberUsarDinero(o,Math.min(_haberDineroDisponible(o),_pend),'C-'+o.id,'Pago de '+(_lugarDe(o)));
   o.haber=_hab;o.haberInfo=_hab>0?fmt(_hab):'';
   const _cobra=Math.max(0,_pend-_hab);
   const cTipEl=$('cTip');const tip=cTipEl?parseInt(cTipEl.value)||Math.round(_cobra*.1):Math.round(_cobra*.1);
@@ -3912,7 +4005,7 @@ function closeOrd(id){
   o.tip=tip;o.status='closed';o.closedAt=Date.now();
   if(_pend>0)closedSales.push({...o,items:_saleItemsFor(o,_pend)}); /* lo ya pagado ya tiene su venta */
   /* Stock ya descontado al enviar a cocina — NO descontar de nuevo al cobrar y cerrar */
-  if(_cobra+tip>0)addCajaMov(_cobra+tip,o.pago,`${o.tableId?'Mesa '+o.tableId:'Mostrador'}`);
+  if(_cobra+tip>0)addCajaMov(_cobra+tip,o.pago,`${_lugarDe(o)}`);
   /* Free table only if no other non-closed orders remain */
   const t=getTable(o.tableId);
   if(t){
@@ -3920,7 +4013,7 @@ function closeOrd(id){
     if(!remaining.length){t.status='free';t.waiter='';t.clientId=null;t.clientName='';}
   }
   closeMod('odModal');
-  showToast(`${o.tableId?'Mesa '+o.tableId:'Mostrador'} cerrada · ${fmt(_cobra+tip)}`+(_hab>0?' (haber −'+fmt(_hab)+')':''),'ok');
+  showToast(`${_lugarDe(o)} cerrada · ${fmt(_cobra+tip)}`+(_hab>0?' (haber −'+fmt(_hab)+')':''),'ok');
   updateOCBadge();renderDashboard();renderTables();
   broadcastState();
 }
@@ -4490,6 +4583,7 @@ function renderStats(){
   const descTot=all.reduce((s,o)=>s+((o.discount)||0),0);
   const ticket=Math.round(tv/(all.length||1));
   const mcv=all.filter(o=>o.type==='mostrador').reduce((s,o)=>s+oNet(o),0);
+  const remv=all.filter(o=>o.type==='remoto').reduce((s,o)=>s+oNet(o),0);
   const pm={efectivo:0,tarjeta:0,transferencia:0};all.forEach(o=>{pm[o.pago]=(pm[o.pago]||0)+oNet(o);});
   const prodC={};all.forEach(o=>o.items.forEach(i=>{prodC[i.name]=(prodC[i.name]||0)+i.qty;}));
   const top=Object.entries(prodC).sort((a,b)=>b[1]-a[1]).slice(0,6);const mx=top[0]?top[0][1]:1;
@@ -4499,6 +4593,7 @@ function renderStats(){
 
   const mesaSales=all.filter(o=>o.type==='mesa');
   const mcSales=all.filter(o=>o.type==='mostrador');
+  const remSales=all.filter(o=>o.type==='remoto');
 
   $('statsContent').innerHTML=`
     <div style="font-size:12px;color:var(--ts);margin-bottom:.5rem;display:flex;align-items:center;gap:6px"><i class="ti ti-calendar-stats" style="color:var(--bm)"></i> Mostrando: <b style="color:var(--tm)">${rng.label}</b> · ${all.length} venta(s)</div>
@@ -4507,6 +4602,7 @@ function renderStats(){
       <div class="sc"><div class="sl">Ticket promedio</div><div class="sv">${fmt(ticket)}</div></div>
       <div class="sc"><div class="sl">Propinas totales</div><div class="sv">${fmt(tips)}</div></div>
       <div class="sc"><div class="sl">Mostrador</div><div class="sv">${fmt(mcv)}</div></div>
+      <div class="sc"><div class="sl">A distancia</div><div class="sv">${fmt(remv)}</div><div class="ss">${remSales.length} pedido(s) por QR</div></div>
       <div class="sc"><div class="sl">Órdenes ingresadas</div><div class="sv">${totalOrdsIn}</div></div>
       <div class="sc"><div class="sl">Consumo prom. cliente</div><div class="sv">${fmt(consumoPromCliente)}</div><div class="ss">${clients.length} clientes</div></div>
       ${descTot>0?`<div class="sc"><div class="sl">Descuentos aplicados</div><div class="sv" style="color:var(--er)">−${fmt(descTot)}</div></div>`:''}
@@ -4567,6 +4663,19 @@ function renderStats(){
         </div>
         <div style="text-align:right;flex-shrink:0"><div style="color:var(--bm);font-weight:700">${fmt(oNet(s))}</div>${s.discount?`<div style="font-size:10px;color:var(--er)">desc. −${fmt(s.discount)}</div>`:''}${s.haber?`<div style="font-size:10px;color:var(--ok)">haber −${fmt(s.haber)}</div>`:''}</div>
       </div>`).join(''):`<div style="color:var(--tl);font-size:12px;padding:.5rem 0">Sin ventas de mostrador</div>`}
+    </div>
+
+    <!-- Historial completo de Pedidos a distancia -->
+    <div class="chart-card">
+      <h3>Historial de ventas — A distancia (${remSales.length})</h3>
+      ${remSales.length?[...remSales].sort((a,b)=>(b.closedAt||b.time)-(a.closedAt||a.time)).map(s=>`<div class="sale-row">
+        <div>
+          <div style="font-size:12px;font-weight:700">${_lugarDe(s)} <span class="sale-badge sb-mc" style="background:var(--inf)">QR</span></div>
+          <div style="font-size:10px;color:var(--ts)">${s.clientName||'sin nombre'} · ${ftime(s.closedAt||s.time)} · ${s.pago}</div>
+          <div style="font-size:10px;color:var(--ts)">${s.items.map(i=>i.name+(i.qty>1?' ×'+i.qty:'')).join(', ')}</div>
+        </div>
+        <div style="text-align:right;flex-shrink:0"><div style="color:var(--bm);font-weight:700">${fmt(oNet(s))}</div>${s.discount?`<div style="font-size:10px;color:var(--er)">desc. −${fmt(s.discount)}</div>`:''}${s.haber?`<div style="font-size:10px;color:var(--ok)">haber −${fmt(s.haber)}</div>`:''}</div>
+      </div>`).join(''):`<div style="color:var(--tl);font-size:12px;padding:.5rem 0">Sin pedidos a distancia cobrados</div>`}
     </div>`;
 }
 
@@ -8750,7 +8859,7 @@ function _buildExcel(rng,sales,books){
     const uds=(s.items||[]).reduce((n,i)=>n+(+((i&&i.qty))||0),0);
     const mix=s.pagoMix?('Tarjeta '+fmt(s.pagoMix.tarjeta||0)+' + Efectivo '+fmt(s.pagoMix.efectivo||0)):(s.discountInfo||'');
     return [_xlDate(_saleTs(s)),_xlDay(_saleTs(s)),
-      s.type==='mesa'?'Mesa':'Mostrador',s.tableId||'',s.waiter||'',s.clientName||'',
+      s.type==='mesa'?'Mesa':(s.type==='remoto'?'A distancia':'Mostrador'),s.type==='remoto'?(s.remNum?('#'+s.remNum):''):(s.tableId||''),s.waiter||'',s.clientName||'',
       (s.items||[]).map(i=>i.name+(i.qty>1?' ×'+i.qty:'')).join('; '),uds,
       oTotal(s),(s.discount||0),(s.haber||0),oNet(s),(s.tip||0),oNet(s)+(s.tip||0),
       NOM[MET.indexOf(s.pago)>=0?s.pago:'otros'],mix,s.id||'',s.splitOf||''];
@@ -10204,7 +10313,7 @@ function openWaiterDetail(wid){
     <div class="form-item"><input type="text" id="newWPass" value="${w.pass}" placeholder="Nueva contraseña"></div>
     <button class="bgrn" style="margin-bottom:1rem" onclick="saveWaiterPass('${wid}')">Guardar contraseña</button>
     ${w.role!=='kitchen'&&wSales.length?`<div style="font-size:11px;color:var(--ts);font-weight:600;text-transform:uppercase;letter-spacing:.7px;margin-bottom:.4rem">Historial de ventas</div>
-    ${[...wSales].sort((a,b)=>(b.closedAt||b.time)-(a.closedAt||a.time)).slice(0,8).map(s=>`<div class="history-row"><span style="color:var(--ts);font-size:11px">${ftime(s.closedAt||s.time)}</span><span>${s.tableId?'Mesa '+s.tableId:'Mostrador'}</span><div style="text-align:right"><div style="color:var(--bm);font-weight:700">${fmt(oTotal(s))}</div>${s.tip?`<div style="font-size:10px;color:var(--ts)">+${fmt(s.tip)} propina</div>`:''}</div></div>`).join('')}`:''}
+    ${[...wSales].sort((a,b)=>(b.closedAt||b.time)-(a.closedAt||a.time)).slice(0,8).map(s=>`<div class="history-row"><span style="color:var(--ts);font-size:11px">${ftime(s.closedAt||s.time)}</span><span>${_lugarDe(s)}</span><div style="text-align:right"><div style="color:var(--bm);font-weight:700">${fmt(oTotal(s))}</div>${s.tip?`<div style="font-size:10px;color:var(--ts)">+${fmt(s.tip)} propina</div>`:''}</div></div>`).join('')}`:''}
     <div style="display:flex;gap:6px;margin-top:1rem">
       <button class="bs2" style="flex:1" onclick="closeMod('waiterDetailModal')">Cerrar</button>
       ${isWaiter?`<button style="flex:1;padding:10px;border:1px solid var(--er);color:var(--er);background:transparent;border-radius:var(--r);cursor:pointer;font-weight:600;font-size:13px" onclick="delWaiter('${wid}')"><i class="ti ti-trash" style="font-size:12px;vertical-align:-1px" aria-hidden="true"></i> Eliminar</button>`:''}
@@ -10365,7 +10474,13 @@ async function renderPublicCartaViewer(){
    si YA estaba terminado (así no se repite el pedido completo). Marcar "Listo" NUNCA lo oculta:
    queda en verde. Una mesa vacía (sin productos) nunca aparece. */
 function _kVisibleItems(o){ return ((o&&o.items)||[]).filter(it=>it&&!it.kdisp); }
-function _enCocina(o){ if(!o||o.status==='closed')return false; _normOrder(o); return _kVisibleItems(o).length>0; }
+function _enCocina(o){
+  if(!o||o.status==='closed')return false;
+  /* Un pedido a distancia (QR) NO pasa por Cocina: se cobra desde la bandeja de la
+     vista de Mesas. Así la cola de Cocina y su campana siguen siendo las de siempre. */
+  if(o.remoto)return false;
+  _normOrder(o); return _kVisibleItems(o).length>0;
+}
 function renderKitchen(){
   _updateAlarmUI();
   const active=orders.filter(_enCocina);
@@ -10377,7 +10492,7 @@ function renderKitchen(){
     const statusLabels={pending:'Pendiente',preparing:'Preparando',ready:'Listo',canceled:'Cancelado'};
     return `<div class="kc ${o.status}">
       <div class="kcH">
-        <div><div class="ktn">${o.tableId?'Mesa '+o.tableId:'Mostrador'}</div><div class="kw"><i class="ti ti-user" style="font-size:9px" aria-hidden="true"></i> ${o.waiter}</div></div>
+        <div><div class="ktn">${_lugarDe(o)}</div><div class="kw"><i class="ti ti-user" style="font-size:9px" aria-hidden="true"></i> ${o.waiter}</div></div>
         <div style="text-align:right">
           <div class="ktm" style="font-size:15px;color:var(--ts)">Ingresado hace ${elapsed(o.time)}</div>
           ${o.kitchenStartTime?`<div class="ktm" style="color:var(--bm);font-weight:700;font-variant-numeric:tabular-nums" id="ktimer-${o.id}"><i class="ti ti-clock" style="font-size:9px"></i> ${_fmtDur(Date.now()-o.kitchenStartTime)}</div>`:''}
@@ -10446,7 +10561,7 @@ function kStart(oid){
   showToast('Preparación iniciada','ok');
   renderKitchen();broadcastState(); /* broadcastState ya persiste en Supabase (pushToSupabase) */
 }
-function kReady(oid){const o=getOrder(oid);if(o){_alertaPararPrefijo('ped:'+oid+'#');o.status='ready';showBell('✅ Listo · '+(o.tableId?'Mesa '+o.tableId:'Mostrador'));showToast('Pedido listo ✓','ok');renderKitchen();broadcastState();}}
+function kReady(oid){const o=getOrder(oid);if(o){_alertaPararPrefijo('ped:'+oid+'#');o.status='ready';showBell('✅ Listo · '+(_lugarDe(o)));showToast('Pedido listo ✓','ok');renderKitchen();broadcastState();}}
 function kDel(oid){
   /* Eliminación instantánea de la vista de Cocina (sin confirmación).
      La mesa/pedido sigue activo para Administrador y Garzones. */
@@ -11075,9 +11190,12 @@ function _rescueOrphans(orig,orphans){
       orders.push({id:rid,tableId:orig.tableId,type:orig.type||(orig.tableId?'mesa':'mostrador'),waiter:orig.waiter||'',
         time:Math.min(...orphans.map(it=>it._at||Date.now())),status:'pending',tip:0,pago:'efectivo',
         items:orphans.slice().sort(_byAt),clientName:orig.clientName||'',clientId:orig.clientId||null,
-        stockDescontado:true,_kv:2,rmItems:{},rescuedFrom:orig.id});
+        stockDescontado:true,_kv:2,rmItems:{},rescuedFrom:orig.id,
+        /* Si el original era un pedido a distancia, el rescate también lo es: así
+           sigue en su bandeja (y no en Cocina) y conserva su número de pedido. */
+        remoto:!!orig.remoto,remNum:orig.remNum||'',remKey:orig.remKey||''});
     }
-    const lugar=orig.tableId?'Mesa '+orig.tableId:'Mostrador';
+    const lugar=_lugarDe(orig);
     console.warn('[Sync] '+lugar+': '+orphans.length+' producto(s) agregados en paralelo a un cobro/cancelación/traslado → rescatados en cuenta '+rid);
     try{ showToast(lugar+': se recuperó '+orphans.map(i=>i.name).join(', ')+' (agregado mientras se cerraba la cuenta)','ok'); }catch(e){}
     return;
@@ -11352,6 +11470,9 @@ function applyRemoteState(data,force){
       const _nuevos=_bellRevisarPedidos(!_bellReady);
       if(_nuevos>0)showBell(_nuevos===1?'🔔 Pedido enviado a cocina':'🔔 '+_nuevos+' pedidos enviados a cocina');
     }
+    /* Pedidos a distancia que llegan desde otro equipo: su aviso es el propio,
+       con su volumen y sus repeticiones (jamás el de la campana de cocina). */
+    try{_remRevisar();}catch(e){}
     /* clientCnt: id de clientes (independiente de jornada) → máximo monótono. */
     if(s.clientCnt!==undefined)clientCnt=Math.max(clientCnt||0,s.clientCnt);
     /* Clientes (independiente de jornada): UNIÓN por id — nunca se pierde un cliente nuevo.
@@ -11486,7 +11607,7 @@ function _refreshActiveView(){
   const ap=document.querySelector('.page.active');
   if(!ap)return;
   const pid=ap.id?.replace('page-','');
-  const map={tables:renderTables,dashboard:renderDashboard,kitchen:renderKitchen,stats:renderStats,clients:renderClients,recipes:renderRecipes,carta:renderCarta,cartapdf:renderCartaPdf,inventory:renderInv,staff:renderStaff,biblioteca:renderBiblioteca,
+  const map={tables:renderTables,dashboard:renderDashboard,kitchen:renderKitchen,stats:renderStats,clients:renderClients,recipes:renderRecipes,carta:renderCarta,cartapdf:renderCartaPdf,cartaonline:renderCartaOnline,inventory:renderInv,staff:renderStaff,biblioteca:renderBiblioteca,
     /* Vista de Pedido del garzón: refrescar lo "Ya enviado a cocina" (productos agregados desde
        otro equipo, eliminados, etc.) para que nunca muestre una lista desfasada. */
     order:()=>{ if(typeof renderCart==='function')renderCart(); if(currentAccountId&&typeof _updateCobrarBtn==='function'){const _o=getOrder(currentAccountId);if(_o)_updateCobrarBtn(_o);} }};
@@ -11791,7 +11912,7 @@ function _bellRevisarPedidos(silencioso){
           _bellMarcar(k);
           if(!silencioso){
             _alertaSonar(k,_alarmRep);
-            _avisoMostrar(k,'Pedido nuevo · '+(o.tableId?'Mesa '+o.tableId:'Mostrador'));
+            _avisoMostrar(k,'Pedido nuevo · '+(_lugarDe(o)));
             nuevos++;
           }
         }
@@ -11806,6 +11927,458 @@ function _bellRevisarPedidos(silencioso){
    esta revisión periódica igual da con el pedido nuevo (y nunca lo duplica,
    porque la clave ya quedó marcada). */
 setInterval(()=>{ try{ if(_bellReady)_bellRevisarPedidos(false); _updateAlarmUI(); }catch(e){} },4000);
+
+/* ═══════════════════════════════════════════════════════════════════════
+   PEDIDOS A DISTANCIA
+   El cliente escanea un QR, ve un MENÚ EN LÍNEA propio (independiente de la
+   Carta que usan los garzones) y confirma su pedido desde el teléfono.
+   · El pedido llega a la bandeja «Pedidos a distancia» de la vista de Mesas.
+   · Nunca se asocia a una mesa ni crea mesas falsas: tableId es null.
+   · Se cobra con el MISMO módulo de cobro de siempre (cobrarYCerrar).
+   · El aviso sonoro tiene volumen y repeticiones PROPIOS (ver _remVol).
+
+   DÓNDE VIVEN LOS DATOS (sin ningún cambio de estructura en Supabase):
+   · Menú en línea → una fila de econativo_state con key='carta_online'.
+     Fila aparte, para que la página pública NO tenga que leer el estado del
+     local (ventas, clientes, personal) solo para mostrar el menú.
+   · Cada pedido del cliente → SU PROPIA fila, key='rorder:<id>'. Una fila por
+     pedido evita la carrera de "leer-modificar-escribir": dos clientes que
+     confirman a la vez nunca se pisan, porque cada uno inserta su fila.
+   ═══════════════════════════════════════════════════════════════════════ */
+const CARTA_ONLINE_KEY='carta_online';
+const REM_PREFIJO='rorder:';
+
+let cartaOnline={v:1,abierto:true,updated:0,mensaje:'',cats:[]};
+let _coCargado=false;
+function _coNuevoId(){ return 'P'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+/* Deja el menú siempre con la misma forma, venga de donde venga */
+function _coNormalizar(c){
+  const out={v:1,abierto:!(c&&c.abierto===false),updated:(c&&+c.updated)||0,mensaje:String((c&&c.mensaje)||'').slice(0,200),cats:[]};
+  ((c&&c.cats)||[]).forEach(cat=>{
+    if(!cat)return;
+    const nombre=String(cat.name||'').trim().slice(0,40); if(!nombre)return;
+    const nc={name:nombre,items:[]};
+    ((cat.items)||[]).forEach(it=>{
+      if(!it)return;
+      const n=String(it.name||'').trim().slice(0,70); if(!n)return;
+      nc.items.push({id:String(it.id||_coNuevoId()),name:n,price:Math.max(0,parseInt(it.price,10)||0),desc:String(it.desc||'').trim().slice(0,140),active:it.active!==false});
+    });
+    out.cats.push(nc);
+  });
+  return out;
+}
+function _coProductos(){ const out=[]; (cartaOnline.cats||[]).forEach(c=>((c&&c.items)||[]).forEach(it=>{ if(it)out.push(it); })); return out; }
+function _coBuscar(nombre){ const n=String(nombre||'').trim().toLowerCase(); return _coProductos().find(it=>String(it.name||'').trim().toLowerCase()===n)||null; }
+function _coURL(){ return _qrBase()+'/pedir/'; }
+
+async function cargarCartaOnline(silencioso){
+  try{
+    if(!_sb){await initSupabase();}
+    if(!_sb)return false;
+    const {data,error}=await _sb.from('econativo_state').select('payload').eq('key',CARTA_ONLINE_KEY).maybeSingle();
+    if(error)throw error;
+    if(data&&data.payload)cartaOnline=_coNormalizar(data.payload);
+    _coCargado=true;
+    if(!silencioso&&document.querySelector('.page.active')&&document.querySelector('.page.active').id==='page-cartaonline')renderCartaOnline();
+    return true;
+  }catch(e){ console.warn('[Menú en línea] no se pudo leer:',e&&e.message); return false; }
+}
+async function guardarCartaOnline(){
+  try{
+    if(!_sb){await initSupabase();}
+    if(!_sb){showToast('Sin conexión: el menú en línea no se guardó','del');return false;}
+    cartaOnline=_coNormalizar(cartaOnline);
+    cartaOnline.updated=Date.now();
+    const payload=Object.assign({},cartaOnline,{src:_deviceId});
+    const {error}=await _sb.from('econativo_state').upsert({key:CARTA_ONLINE_KEY,payload:payload,updated_at:new Date().toISOString()});
+    if(error)throw error;
+    return true;
+  }catch(e){ showToast('No se pudo guardar el menú en línea'+(e&&e.message?': '+e.message:''),'del'); return false; }
+}
+/* Guardado con un pequeño retardo: escribir un nombre letra por letra no
+   dispara una escritura por tecla. */
+let _coSaveTm=null;
+function coTocar(){
+  const est=$('coEstado');
+  if(est)est.textContent='Guardando…';
+  if(_coSaveTm)clearTimeout(_coSaveTm);
+  _coSaveTm=setTimeout(async()=>{
+    _coSaveTm=null;
+    const ok=await guardarCartaOnline();
+    const e2=$('coEstado');
+    if(e2)e2.textContent=ok?('Guardado · '+new Date().toLocaleTimeString('es-CL')):'No se pudo guardar';
+    const r=$('coResumen');
+    if(r)r.textContent=_coResumenTexto();
+  },700);
+}
+function _coResumenTexto(){
+  const t=_coProductos(), a=t.filter(it=>it.active!==false);
+  return (cartaOnline.cats||[]).length+' categoría(s) · '+t.length+' producto(s) · '+a.length+' visible(s) para el cliente';
+}
+
+/* ── Pantalla de administración del MENÚ EN LÍNEA ── */
+function renderCartaOnline(){
+  const el=$('cartaOnlineContent'); if(!el)return;
+  if(!_coCargado){
+    el.innerHTML='<div style="color:var(--ts);font-size:13px;padding:1rem"><i class="ti ti-loader-2"></i> Cargando menú en línea…</div>';
+    cargarCartaOnline().then(()=>{ if(_coCargado)renderCartaOnline(); });
+    return;
+  }
+  const url=_coURL();
+  const cats=cartaOnline.cats||[];
+  const impOpts=Object.keys(typeof menuData==='object'?menuData:{}).map(c=>`<option value="${_esc(c)}">${_esc(c)}</option>`).join('');
+  el.innerHTML=`
+    <div style="background:var(--wh);border:1px solid var(--br);border-radius:var(--rl);padding:1rem;margin-bottom:10px">
+      <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start">
+        <div style="flex:1;min-width:230px">
+          <div style="font-size:13px;font-weight:700;color:var(--bd);margin-bottom:6px"><i class="ti ti-device-mobile" style="color:var(--inf)"></i> Página de pedidos del cliente</div>
+          <div style="font-size:11.5px;color:var(--ts);word-break:break-all;margin-bottom:8px">${_esc(url)}</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <a class="btn-add-sm" style="background:var(--inf);text-decoration:none;color:#fff" href="${url}" target="_blank" rel="noopener"><i class="ti ti-external-link" style="font-size:12px"></i> Ver la página</a>
+            <button class="btn-add-sm" onclick="openRemQR()"><i class="ti ti-qrcode" style="font-size:12px"></i> Ver / imprimir QR</button>
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-size:12.5px;color:var(--tm);cursor:pointer">
+            <input type="checkbox" ${cartaOnline.abierto!==false?'checked':''} onchange="coSetAbierto(this.checked)" style="width:17px;height:17px;accent-color:var(--ok)">
+            <span><b>Recibir pedidos a distancia</b><br><span style="font-size:11px;color:var(--ts)">Si lo desactivas, el cliente ve el menú pero no puede confirmar pedidos.</span></span>
+          </label>
+          <div class="form-item" style="margin-top:10px">
+            <label style="font-size:11px">Mensaje para el cliente (opcional)</label>
+            <input type="text" id="coMensaje" maxlength="200" value="${_esc(cartaOnline.mensaje||'')}" placeholder="Ej: Retiro en el local · 20 minutos" oninput="cartaOnline.mensaje=this.value;coTocar()">
+          </div>
+        </div>
+        <div style="text-align:center">
+          <div id="coQRMini" style="width:150px;height:150px;background:#fff;border:1px solid var(--br);border-radius:10px;padding:7px;box-sizing:border-box"></div>
+          <div style="font-size:10px;color:var(--tl);margin-top:5px">QR permanente</div>
+        </div>
+      </div>
+      <div style="border-top:1px solid var(--br);margin-top:12px;padding-top:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <span id="coResumen" style="font-size:11.5px;color:var(--ts)">${_coResumenTexto()}</span>
+        <span style="flex:1"></span>
+        <span id="coEstado" style="font-size:11px;color:var(--ok);font-weight:600"></span>
+      </div>
+    </div>
+
+    <div style="background:var(--wh);border:1px solid var(--br);border-radius:var(--rl);padding:.8rem 1rem;margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <span style="font-size:12px;color:var(--ts)">Traer productos desde la Carta del local:</span>
+      <select id="coImpCat" style="padding:5px 8px;border:1px solid var(--br);border-radius:6px;background:var(--wh);color:var(--tm);font-size:12px;max-width:220px">${impOpts}</select>
+      <button class="btn-add-sm" onclick="coImportarCarta()"><i class="ti ti-download" style="font-size:12px"></i> Importar categoría</button>
+      <span style="font-size:10.5px;color:var(--tl)">Copia nombre y precio. Luego los editas aquí sin tocar la Carta del local.</span>
+    </div>
+
+    ${cats.length?cats.map((c,ci)=>`
+      <div style="background:var(--wh);border:1px solid var(--br);border-radius:var(--rl);padding:.9rem 1rem;margin-bottom:10px">
+        <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:9px">
+          <i class="ti ti-folder" style="color:var(--bm);font-size:15px"></i>
+          <input type="text" value="${_esc(c.name)}" maxlength="40" onchange="coRenameCat(${ci},this.value)" style="flex:1;min-width:140px;padding:6px 9px;border:1px solid var(--br);border-radius:6px;font-size:13px;font-weight:700;color:var(--tm);background:var(--wh)">
+          <button class="icon-btn" title="Subir" onclick="coMoveCat(${ci},-1)"><i class="ti ti-arrow-up"></i></button>
+          <button class="icon-btn" title="Bajar" onclick="coMoveCat(${ci},1)"><i class="ti ti-arrow-down"></i></button>
+          <button class="icon-btn" style="border-color:var(--er);color:var(--er)" title="Eliminar categoría" onclick="coDelCat(${ci})"><i class="ti ti-trash"></i></button>
+        </div>
+        ${(c.items||[]).length?(c.items||[]).map((it,ii)=>`
+          <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:5px 0;border-top:1px dashed var(--br)">
+            <input type="text" value="${_esc(it.name)}" maxlength="70" onchange="coSetItem(${ci},${ii},'name',this.value)" placeholder="Nombre del producto" style="flex:2;min-width:150px;padding:6px 9px;border:1px solid var(--br);border-radius:6px;font-size:12.5px;background:var(--wh);color:var(--tm)">
+            <input type="number" value="${it.price}" min="0" step="100" onchange="coSetItem(${ci},${ii},'price',this.value)" style="width:98px;padding:6px 9px;border:1px solid var(--br);border-radius:6px;font-size:12.5px;text-align:right;background:var(--wh);color:var(--tm)">
+            <input type="text" value="${_esc(it.desc||'')}" maxlength="140" onchange="coSetItem(${ci},${ii},'desc',this.value)" placeholder="Descripción (opcional)" style="flex:2;min-width:150px;padding:6px 9px;border:1px solid var(--br);border-radius:6px;font-size:11.5px;background:var(--wh);color:var(--ts)">
+            <label title="Mostrar este producto al cliente" style="display:flex;align-items:center;gap:5px;font-size:11px;color:${it.active!==false?'var(--ok)':'var(--tl)'};cursor:pointer;white-space:nowrap">
+              <input type="checkbox" ${it.active!==false?'checked':''} onchange="coSetItem(${ci},${ii},'active',this.checked)" style="width:16px;height:16px;accent-color:var(--ok)">${it.active!==false?'Visible':'Oculto'}
+            </label>
+            <button class="icon-btn" style="border-color:var(--er);color:var(--er)" title="Eliminar producto" onclick="coDelItem(${ci},${ii})"><i class="ti ti-trash"></i></button>
+          </div>`).join(''):'<div style="font-size:11.5px;color:var(--tl);padding:4px 0;border-top:1px dashed var(--br)">Esta categoría todavía no tiene productos.</div>'}
+        <button class="btn-add-sm" style="margin-top:9px" onclick="coAddItem(${ci})"><i class="ti ti-plus" style="font-size:12px"></i> Agregar producto</button>
+      </div>`).join(''):'<div style="background:var(--wh);border:1px dashed var(--br);border-radius:var(--rl);padding:1.4rem;text-align:center;color:var(--ts);font-size:12.5px">El menú en línea está vacío.<br>Crea una categoría (pastelería, sándwiches, cafetería, lo que quieras) o importa una desde la Carta del local.</div>'}
+
+    <button class="btn-add-sm" style="background:var(--bm)" onclick="coAddCat()"><i class="ti ti-folder-plus" style="font-size:12px"></i> Agregar categoría</button>
+  `;
+  const mini=$('coQRMini');
+  if(mini)mini.innerHTML=_qrSVG(url)||'<div style="font-size:10px;color:#999;padding:8px">QR no disponible</div>';
+}
+function coSetAbierto(v){ cartaOnline.abierto=!!v; coTocar(); showToast(v?'Los clientes pueden pedir ✓':'Pedidos a distancia pausados', v?'ok':'del'); }
+function coAddCat(){
+  const n=prompt('Nombre de la categoría (ej: Pastelería, Sándwiches, Cafetería):','');
+  if(n===null)return;
+  const nombre=String(n).trim().slice(0,40);
+  if(!nombre){showToast('Escribe un nombre','del');return;}
+  if((cartaOnline.cats||[]).some(c=>c.name.toLowerCase()===nombre.toLowerCase())){showToast('Ya existe esa categoría','del');return;}
+  if(!Array.isArray(cartaOnline.cats))cartaOnline.cats=[];
+  cartaOnline.cats.push({name:nombre,items:[]});
+  coTocar(); renderCartaOnline();
+}
+function coRenameCat(ci,v){
+  const c=(cartaOnline.cats||[])[ci]; if(!c)return;
+  const nombre=String(v||'').trim().slice(0,40);
+  if(!nombre){showToast('El nombre no puede quedar vacío','del');renderCartaOnline();return;}
+  c.name=nombre; coTocar();
+}
+function coDelCat(ci){
+  const c=(cartaOnline.cats||[])[ci]; if(!c)return;
+  if(!confirm('¿Eliminar la categoría «'+c.name+'» del menú en línea?\n\nSe quitan sus '+((c.items||[]).length)+' producto(s). La Carta del local no se toca.'))return;
+  cartaOnline.cats.splice(ci,1);
+  coTocar(); renderCartaOnline();
+}
+function coMoveCat(ci,dir){
+  const arr=cartaOnline.cats||[]; const j=ci+dir;
+  if(j<0||j>=arr.length)return;
+  const t=arr[ci];arr[ci]=arr[j];arr[j]=t;
+  coTocar(); renderCartaOnline();
+}
+function coAddItem(ci){
+  const c=(cartaOnline.cats||[])[ci]; if(!c)return;
+  if(!Array.isArray(c.items))c.items=[];
+  c.items.push({id:_coNuevoId(),name:'',price:0,desc:'',active:true});
+  coTocar(); renderCartaOnline();
+  setTimeout(()=>{ const inputs=document.querySelectorAll('#cartaOnlineContent input[type=text]'); if(inputs.length)inputs[inputs.length-1].focus(); },60);
+}
+function coSetItem(ci,ii,campo,valor){
+  const c=(cartaOnline.cats||[])[ci]; if(!c)return;
+  const it=(c.items||[])[ii]; if(!it)return;
+  if(campo==='name'){ it.name=String(valor||'').trim().slice(0,70); }
+  else if(campo==='price'){ it.price=Math.max(0,parseInt(valor,10)||0); }
+  else if(campo==='desc'){ it.desc=String(valor||'').trim().slice(0,140); }
+  else if(campo==='active'){ it.active=!!valor; renderCartaOnline(); }
+  coTocar();
+}
+function coDelItem(ci,ii){
+  const c=(cartaOnline.cats||[])[ci]; if(!c)return;
+  const it=(c.items||[])[ii]; if(!it)return;
+  if(it.name&&!confirm('¿Quitar «'+it.name+'» del menú en línea?'))return;
+  c.items.splice(ii,1);
+  coTocar(); renderCartaOnline();
+}
+/* Trae una categoría de la Carta del local al menú en línea (solo copia nombre y
+   precio: desde aquí se edita aparte y la Carta del local NO se modifica). */
+function coImportarCarta(){
+  const sel=$('coImpCat'); const cat=sel&&sel.value;
+  if(!cat||!menuData[cat]){showToast('Elige una categoría de la Carta','del');return;}
+  if(!Array.isArray(cartaOnline.cats))cartaOnline.cats=[];
+  let destino=cartaOnline.cats.find(c=>c.name.toLowerCase()===String(cat).toLowerCase());
+  if(!destino){ destino={name:String(cat).slice(0,40),items:[]}; cartaOnline.cats.push(destino); }
+  const yaHay={}; (destino.items||[]).forEach(it=>{ yaHay[String(it.name||'').toLowerCase()]=1; });
+  let n=0;
+  Object.keys(menuData[cat]||{}).forEach(sub=>{
+    (menuData[cat][sub]||[]).forEach(p=>{
+      if(!p||p.active===false)return;
+      const nombre=String(p.name||'').trim().slice(0,70);
+      if(!nombre||yaHay[nombre.toLowerCase()])return;
+      destino.items.push({id:_coNuevoId(),name:nombre,price:Math.max(0,parseInt(p.price,10)||0),desc:'',active:true});
+      yaHay[nombre.toLowerCase()]=1; n++;
+    });
+  });
+  coTocar(); renderCartaOnline();
+  showToast(n?('Se agregaron '+n+' producto(s) a «'+destino.name+'»'):'Esa categoría ya estaba completa', n?'ok':'del');
+}
+
+/* ── LLEGADA DE LOS PEDIDOS ──
+   Cada pedido del cliente es una fila propia en estado «nuevo». El equipo que
+   la ve primero la convierte en pedido de la app y la publica por el canal de
+   siempre (broadcastState), así llega al instante a todos los demás. El id del
+   pedido se deduce de la clave de la fila, por lo que es el MISMO en todos los
+   equipos: si dos lo recogen a la vez, se fusionan en uno y nunca se duplica. */
+function _remPuedeVer(){ return cRole==='admin'||cRole==='waiter'; }
+function _remActivos(){ return (Array.isArray(orders)?orders:[]).filter(o=>o&&o.remoto&&o.status!=='closed'&&o.status!=='canceled'); }
+function _remIdDe(key){ return 'REM-'+String(key||'').slice(REM_PREFIJO.length); }
+/* Pedidos ya avisados en ESTE equipo: recargar la página no repite alertas viejas. */
+let _remVistos=(()=>{ try{const a=JSON.parse(localStorage.getItem('econativo_rem_seen')||'[]');return Array.isArray(a)?a:[];}catch(e){return [];} })();
+function _remMarcar(id){
+  if(_remVistos.indexOf(id)>=0)return;
+  _remVistos.push(id);
+  if(_remVistos.length>400)_remVistos=_remVistos.slice(-200);
+  try{localStorage.setItem('econativo_rem_seen',JSON.stringify(_remVistos));}catch(e){}
+}
+function _remIngestar(key,p){
+  if(!key||!p)return null;
+  const id=_remIdDe(key);
+  if(getOrder(id))return null;                               /* ya está */
+  if(delOrders[id])return null;                              /* se eliminó a propósito */
+  if(closedSales.some(s=>s&&s.id===id))return null;          /* ya se cobró */
+  /* El PRECIO sale SIEMPRE del menú en línea de la app, no de lo que manda el
+     teléfono: así un pedido alterado no puede ponerse su propio precio. Si el
+     producto ya no está en el menú, se deja marcado para revisarlo al cobrar. */
+  const items=[];
+  ((p&&p.items)||[]).forEach((x,i)=>{
+    const nombre=String((x&&x.name)||'').trim().slice(0,70); if(!nombre)return;
+    const qty=Math.max(1,Math.min(99,parseInt(x&&x.qty,10)||1));
+    const ref=_coBuscar(nombre);
+    const price=ref?(+ref.price||0):Math.max(0,parseInt(x&&x.price,10)||0);
+    const it={name:nombre,qty:qty,price:price,uid:'R'+i+'h'+_h36([key,nombre,qty].join('|')),_at:(+p.ts||Date.now())+i,kdisp:true};
+    if(!ref)it.revisar=true;
+    const nota=String((x&&x.note)||'').trim().slice(0,120);
+    if(nota){it.note=nota;it.noteKitchen=false;}
+    items.push(it);
+  });
+  if(!items.length)return null;
+  const o={
+    id:id,tableId:null,type:'remoto',remoto:true,
+    remNum:String((p&&p.num)||'').slice(0,8),remKey:String(key),
+    waiter:'',clientId:null,clientName:String((p&&p.nombre)||'').trim().slice(0,40),
+    remNota:String((p&&p.nota)||'').trim().slice(0,200),
+    time:(+p.ts||Date.now()),status:'pending',tip:0,pago:'efectivo',
+    items:items,stockDescontado:false,_kv:2,rmItems:{}
+  };
+  orders.push(o);
+  return o;
+}
+async function _remMarcarTomado(r){
+  try{
+    if(!_sb||!r||!r.key)return;
+    const id=_remIdDe(r.key);
+    /* Solo se marca si el pedido quedó realmente registrado en la app. Si este
+       equipo se apagara justo ahora, la fila sigue en «nuevo» y otro lo recoge. */
+    if(!getOrder(id)&&!closedSales.some(s=>s&&s.id===id)&&!delOrders[id])return;
+    const base=r.payload||{};
+    await _sb.from('econativo_state')
+      .update({payload:Object.assign({},base,{estado:'tomado',tomadoTs:Date.now(),tomadoPor:_deviceId}),updated_at:new Date().toISOString()})
+      .eq('key',r.key);
+  }catch(e){}
+}
+let _remPollBusy=false,_remTick=0;
+async function _remBuscarNuevos(){
+  if(_remPollBusy||!_remPuedeVer())return 0;
+  _remPollBusy=true;
+  let nuevos=0;
+  try{
+    if(!_sb){await initSupabase();}
+    if(!_sb)return 0;
+    if(!_coCargado)await cargarCartaOnline(true);
+    const {data,error}=await _sb.from('econativo_state')
+      .select('key,payload').like('key',REM_PREFIJO+'%').eq('payload->>estado','nuevo').limit(40);
+    if(error)throw error;
+    const filas=data||[];
+    if(!filas.length)return 0;
+    filas.forEach(r=>{ try{ if(_remIngestar(r.key,r.payload))nuevos++; }catch(e){} });
+    if(nuevos>0){ broadcastState(); _remRevisar(); _refreshActiveView(); }
+    setTimeout(()=>{ filas.forEach(r=>_remMarcarTomado(r)); },2500);
+  }catch(e){ console.warn('[Pedidos a distancia] no se pudo consultar:',e&&e.message); }
+  finally{ _remPollBusy=false; }
+  return nuevos;
+}
+/* Suena UNA vez por pedido nuevo (nunca por una modificación ni por una
+   resincronización) y se calla en cuanto el pedido se cobra o se elimina. */
+function _remRevisar(){
+  let n=0;
+  try{
+    if(!_remPuedeVer())return 0;
+    if(!Array.isArray(orders))return 0;
+    orders.forEach(o=>{
+      if(!o||!o.id||!o.remoto)return;
+      if(o.status!=='closed'&&o.status!=='canceled'){
+        if(_remVistos.indexOf(o.id)<0){
+          _remMarcar(o.id);
+          if(_bellReady){
+            _alertaSonar('rem:'+o.id,_remRep,_remPeak());
+            _avisoMostrar('rem:'+o.id,'Pedido a distancia'+(o.remNum?(' #'+o.remNum):'')+(o.clientName?(' · '+o.clientName):''),'EcoNativo · Pedidos a distancia');
+            n++;
+          }
+        }
+      }else{
+        _alertaParar('rem:'+o.id);
+      }
+    });
+  }catch(e){}
+  if(n>0)showBell(n===1?'Pedido a distancia nuevo':n+' pedidos a distancia nuevos');
+  return n;
+}
+
+/* ── BANDEJA en la vista de Mesas ── */
+function renderRemOrders(){
+  const box=$('remList'); if(!box)return;
+  _updateRemUI();
+  const list=_remActivos().sort((a,b)=>((a.time||0)-(b.time||0)));
+  const c=$('remCount');
+  if(c)c.textContent=list.length?(list.length+(list.length===1?' pedido por cobrar':' pedidos por cobrar')):'';
+  if(!list.length){
+    box.innerHTML='<div style="background:var(--wh);border:1px dashed var(--br);border-radius:var(--rl);padding:.9rem 1rem;color:var(--ts);font-size:12px;display:flex;align-items:center;gap:8px"><i class="ti ti-device-mobile" style="font-size:16px;color:var(--tl)"></i> Sin pedidos a distancia. Los que lleguen por el QR aparecen aquí.</div>';
+    return;
+  }
+  box.innerHTML='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:9px">'+list.map(o=>{
+    const total=oUnpaid(o);
+    const revisar=(o.items||[]).some(it=>it&&it.revisar);
+    return `<div style="background:var(--wh);border:1px solid var(--inf);border-left:4px solid var(--inf);border-radius:var(--rl);padding:.75rem .85rem">
+      <div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap">
+        <span style="font-size:13.5px;font-weight:800;color:var(--inf)">${o.remNum?('#'+_esc(o.remNum)):'A distancia'}</span>
+        ${o.clientName?`<span style="font-size:12px;font-weight:700;color:var(--tm)">${_esc(o.clientName)}</span>`:''}
+        <span style="flex:1"></span>
+        <span style="font-size:10px;color:var(--ts)"><i class="ti ti-clock" style="font-size:9px"></i> ${elapsed(o.time||Date.now())}</span>
+      </div>
+      <div style="margin-top:5px;border-top:1px dashed var(--br);padding-top:5px">
+        ${(o.items||[]).map(it=>`<div style="font-size:11px;color:var(--ts);display:flex;justify-content:space-between;gap:6px;padding:1px 0">
+          <span>${it.qty>1?'<strong>'+it.qty+'×</strong> ':''}${_esc(it.name)}${it.note?` <span style="font-style:italic;color:var(--tl)">(${_esc(it.note)})</span>`:''}</span>
+          <span style="white-space:nowrap">${fmt(it.price*it.qty)}</span>
+        </div>`).join('')}
+      </div>
+      ${o.remNota?`<div style="font-size:10.5px;color:var(--wn);margin-top:4px;font-style:italic"><i class="ti ti-message" style="font-size:10px"></i> ${_esc(o.remNota)}</div>`:''}
+      ${revisar?`<div style="font-size:10.5px;color:var(--er);margin-top:4px;font-weight:700"><i class="ti ti-alert-triangle" style="font-size:11px"></i> Hay un producto que ya no está en el menú en línea: revisa su precio antes de cobrar.</div>`:''}
+      <div style="font-size:12.5px;color:var(--bm);font-weight:800;margin-top:5px">Total: ${fmt(total)}</div>
+      <div style="display:flex;gap:6px;margin-top:8px">
+        <button onclick="cobrarRemoto('${o.id}')" style="flex:2;padding:9px;background:var(--ok);color:#fff;border:none;border-radius:var(--r);font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:5px"><i class="ti ti-receipt" style="font-size:13px"></i> Cobrar</button>
+        <button onclick="eliminarRemoto('${o.id}')" title="Eliminar sin cobrar" style="padding:9px 11px;background:transparent;color:var(--er);border:1.5px solid var(--er);border-radius:var(--r);font-size:12px;font-weight:700;cursor:pointer"><i class="ti ti-trash" style="font-size:13px"></i></button>
+      </div>
+    </div>`;
+  }).join('')+'</div>';
+}
+/* COBRO: abre EL MISMO módulo de cobro de las mesas. No se crea ninguna mesa
+   falsa ni se asigna a una existente: el pedido sigue con tableId = null. */
+function cobrarRemoto(id){
+  const o=getOrder(id);
+  if(!o){showToast('Ese pedido a distancia ya no está disponible','del');return;}
+  if(o.status==='closed'){showToast('Ese pedido ya fue cobrado','del');return;}
+  if(!(o.items||[]).length){showToast('El pedido no tiene productos','del');return;}
+  _alertaParar('rem:'+o.id);
+  isMC=false; window._mcOrder=null; cart=[]; cTable=null;
+  currentAccountId=o.id;
+  window._remCobrando=o.id;
+  cobrarYCerrar();
+}
+function eliminarRemoto(id){
+  const o=getOrder(id); if(!o)return;
+  if(!confirm('¿Eliminar el pedido '+_lugarDe(o)+' sin cobrarlo?\n\nDesaparece de la lista en todos los equipos y no queda como venta.'))return;
+  const idx=orders.findIndex(x=>x&&x.id===id);
+  _tombOrder(o);
+  if(idx>=0)orders.splice(idx,1);
+  _alertaParar('rem:'+id);
+  showToast('Pedido a distancia eliminado','del');
+  renderTables(); updateOCBadge(); broadcastState();
+}
+/* ── QR para los clientes ── */
+function openRemQR(){
+  const url=_coURL();
+  const box=$('remQRBox');
+  if(box)box.innerHTML=_qrSVG(url)||'<div style="font-size:11px;color:#999;padding:20px">No se pudo generar el QR</div>';
+  const u=$('remQRUrl'); if(u)u.textContent=url;
+  openMod('remQRModal');
+}
+function imprimirRemQR(){
+  const url=_coURL(),svg=_qrSVG(url);
+  if(!svg){showToast('No se pudo generar el QR','del');return;}
+  const html='<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Pedidos a distancia</title><style>'
+    +'@page{size:auto;margin:12mm}body{margin:0;font-family:Arial,Helvetica,sans-serif;text-align:center}'
+    +'h1{font-size:9mm;margin:6mm 0 2mm}p{font-size:4.6mm;color:#444;margin:0 0 6mm}'
+    +'.qr{width:95mm;height:95mm;margin:0 auto}.u{font-size:3.6mm;color:#666;margin-top:5mm;word-break:break-all}'
+    +'.bar{padding:8px;font-size:13px}@media print{.bar{display:none}}'
+    +'</style></head><body>'
+    +'<div class="bar"><button onclick="window.print()" style="padding:6px 12px;font-size:13px;cursor:pointer">Imprimir / Guardar PDF</button></div>'
+    +'<h1>EcoNativo</h1><p>Escanea y pide desde tu teléfono</p>'
+    +'<div class="qr">'+svg+'</div><div class="u">'+_esc(url)+'</div>'
+    +'<scr'+'ipt>window.onload=function(){setTimeout(function(){try{window.print();}catch(e){}},350);}</scr'+'ipt>'
+    +'</body></html>';
+  const w=window.open('','_blank');
+  if(!w){showToast('Permite ventanas emergentes para imprimir','del');return;}
+  w.document.open();w.document.write(html);w.document.close();
+}
+/* Revisión periódica: busca pedidos nuevos en la nube y mantiene al día la
+   bandeja y los avisos. Más seguido mientras se mira la vista de Mesas. */
+setInterval(()=>{
+  try{
+    if(!_remPuedeVer())return;
+    _remTick++;
+    const ap=document.querySelector('.page.active');
+    const enMesas=!!(ap&&ap.id==='page-tables');
+    if(enMesas||(_remTick%4)===0)_remBuscarNuevos();
+    if(_bellReady)_remRevisar();
+    _updateRemUI();
+  }catch(e){}
+},6000);
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden)setTimeout(()=>{ try{_remBuscarNuevos();}catch(e){} },300); });
+setTimeout(()=>{ try{ if(_remPuedeVer()){cargarCartaOnline(true);_remBuscarNuevos();} }catch(e){} },7000);
 
 /* Cronómetros de Cocina (hh:mm:ss) — actualizan cada segundo solo lo que está corriendo.
    Solo tocan el texto del span (no re-renderizan) y usan marcas de tiempo persistentes
