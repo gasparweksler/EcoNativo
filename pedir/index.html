@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="es"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta name="theme-color" content="#6B4226">
+<title>Pedir · EcoNativo</title>
+<style>
+  :root{
+    --cr:#F3ECDD;--cr2:#E9DCC2;--bd:#3D2B1F;--bm:#6B4226;--wh:#fff;
+    --tm:#2C1A0E;--ts:#6E5138;--tl:#98764F;--br:#C9B48E;
+    --ok:#4A7C59;--wn:#C4870A;--er:#B04040;--inf:#3A6B9E;--r:10px;--rl:14px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:var(--cr);color:var(--tm);
+    font-family:'DM Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:15px}
+  .wrap{max-width:640px;margin:0 auto;padding:0 12px 130px}
+  header{background:var(--bd);color:#fff;padding:18px 14px 16px;text-align:center}
+  header h1{margin:0;font-size:23px;letter-spacing:.5px}
+  header p{margin:4px 0 0;font-size:12.5px;opacity:.85}
+  .aviso{background:var(--wn);color:#fff;font-size:12.5px;padding:9px 13px;text-align:center;line-height:1.4}
+  .cat{margin:18px 0 8px;font-size:12px;font-weight:700;color:var(--bm);text-transform:uppercase;letter-spacing:1px;
+    border-bottom:1px solid var(--br);padding-bottom:5px}
+  .it{background:var(--wh);border:1px solid var(--br);border-radius:var(--rl);padding:11px 13px;margin-bottom:8px;
+    display:flex;align-items:center;gap:11px}
+  .it .inf{flex:1;min-width:0}
+  .it .nm{font-size:14.5px;font-weight:600;line-height:1.25}
+  .it .ds{font-size:11.5px;color:var(--ts);margin-top:2px;line-height:1.35}
+  .it .pr{font-size:14px;font-weight:700;color:var(--bm);margin-top:3px}
+  .qty{display:flex;align-items:center;gap:7px;flex-shrink:0}
+  .qty button{width:34px;height:34px;border-radius:50%;border:1.5px solid var(--bm);background:var(--wh);
+    color:var(--bm);font-size:19px;font-weight:700;cursor:pointer;line-height:1;display:flex;align-items:center;justify-content:center}
+  .qty button.add{background:var(--bm);color:#fff}
+  .qty button:disabled{opacity:.3}
+  .qty .n{min-width:20px;text-align:center;font-size:15px;font-weight:700}
+  .bar{position:fixed;left:0;right:0;bottom:0;background:var(--wh);border-top:1px solid var(--br);
+    padding:11px 14px calc(11px + env(safe-area-inset-bottom));box-shadow:0 -4px 16px rgba(0,0,0,.09);z-index:20}
+  .bar .in{max-width:640px;margin:0 auto}
+  .bar .rw{display:flex;align-items:center;gap:10px}
+  .bar .tot{flex:1;font-size:13px;color:var(--ts)}
+  .bar .tot b{display:block;font-size:19px;color:var(--tm)}
+  .big{border:none;border-radius:var(--r);background:var(--ok);color:#fff;font-size:15px;font-weight:700;
+    padding:14px 20px;cursor:pointer;white-space:nowrap}
+  .big:disabled{background:var(--br);color:#fff}
+  .ghost{border:1.5px solid var(--br);border-radius:var(--r);background:transparent;color:var(--ts);
+    font-size:14px;padding:13px 16px;cursor:pointer}
+  .ov{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center;z-index:40}
+  .ov.open{display:flex}
+  .sheet{background:var(--wh);width:100%;max-width:640px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}
+  .sheet h2{margin:0 0 10px;font-size:18px}
+  .ln{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;padding:5px 0;border-bottom:1px dashed var(--br)}
+  label{display:block;font-size:12px;font-weight:600;color:var(--ts);margin:12px 0 4px}
+  input,textarea{width:100%;padding:12px;border:1px solid var(--br);border-radius:var(--r);font-size:15px;
+    font-family:inherit;background:var(--wh);color:var(--tm)}
+  textarea{resize:vertical;min-height:62px}
+  .msg{text-align:center;padding:52px 20px;color:var(--ts);font-size:14px;line-height:1.5}
+  .spin{display:inline-block;width:30px;height:30px;border:3px solid var(--br);border-top-color:var(--bm);
+    border-radius:50%;animation:s 1s linear infinite}
+  @keyframes s{to{transform:rotate(360deg)}}
+  .ok-card{background:var(--wh);border:1px solid var(--br);border-radius:var(--rl);padding:26px 18px;text-align:center;margin-top:22px}
+  .ok-card .cod{font-size:38px;font-weight:800;color:var(--bm);letter-spacing:2px;margin:10px 0 2px}
+  .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;background:var(--bd);color:#fff;
+    padding:10px 16px;border-radius:22px;font-size:13px;opacity:0;transition:opacity .25s;z-index:60;pointer-events:none;max-width:90%;text-align:center}
+  .toast.show{opacity:1}
+</style>
+</head><body>
+<header>
+  <h1>EcoNativo</h1>
+  <p>Pide desde tu teléfono</p>
+</header>
+<div id="aviso" class="aviso" style="display:none"></div>
+<div class="wrap">
+  <div id="cuerpo"><div class="msg"><div class="spin"></div><div style="margin-top:14px">Cargando el menú…</div></div></div>
+</div>
+
+<div class="bar" id="barra" style="display:none">
+  <div class="in">
+    <div class="rw">
+      <div class="tot"><span id="barN">0 productos</span><b id="barT">$0</b></div>
+      <button class="big" id="barBtn" onclick="abrirResumen()">Revisar pedido</button>
+    </div>
+  </div>
+</div>
+
+<div class="ov" id="hoja">
+  <div class="sheet">
+    <h2>Tu pedido</h2>
+    <div id="resumen"></div>
+    <label for="nombre">Tu nombre *</label>
+    <input type="text" id="nombre" maxlength="40" autocomplete="name" placeholder="Para identificar tu pedido">
+    <label for="nota">¿Algo que debamos saber? (opcional)</label>
+    <textarea id="nota" maxlength="200" placeholder="Ej: sin azúcar, para llevar"></textarea>
+    <div style="display:flex;gap:9px;margin-top:16px">
+      <button class="ghost" style="flex:1" onclick="cerrarResumen()">Seguir eligiendo</button>
+      <button class="big" style="flex:1.4" id="btnEnviar" onclick="confirmar()">Confirmar pedido</button>
+    </div>
+    <div style="font-size:11px;color:var(--tl);margin-top:10px;text-align:center">El pago se realiza en el local.</div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL='https://xtprxnfvvynbakgonoau.supabase.co';
+const SUPABASE_ANON_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh0cHJ4bmZ2dnluYmFrZ29ub2F1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA4NzgwNzQsImV4cCI6MjA5NjQ1NDA3NH0.e8V8A18bgI_q3LwsToQOtqDKIPvEVBgE4q5xONrebU8';
+const CARTA_KEY='carta_online';
+const PREFIJO='rorder:';
+const $=id=>document.getElementById(id);
+const fmt=n=>'$'+Math.round(n||0).toLocaleString('es-CL');
+const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+let sb=null, menu={abierto:true,cats:[],mensaje:''}, carrito={}, enviando=false;
+
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2600);}
+
+/* ── Catálogo plano: id → producto (el id es categoría+nombre, estable) ── */
+function prods(){
+  const out=[];
+  (menu.cats||[]).forEach((c,ci)=>((c&&c.items)||[]).forEach((it,ii)=>{
+    if(it&&it.active!==false&&String(it.name||'').trim())out.push({k:ci+'_'+ii,cat:c.name,...it});
+  }));
+  return out;
+}
+function prodDe(k){ return prods().find(p=>p.k===k)||null; }
+function nItems(){ return Object.values(carrito).reduce((a,b)=>a+b,0); }
+function total(){ let t=0; for(const k in carrito){const p=prodDe(k); if(p)t+=(+p.price||0)*carrito[k];} return t; }
+
+function render(){
+  const lista=prods();
+  if(!lista.length){
+    $('cuerpo').innerHTML='<div class="msg">Todavía no hay productos publicados.<br>Vuelve a intentarlo en un momento.</div>';
+    $('barra').style.display='none';
+    return;
+  }
+  let html='';
+  let catActual=null;
+  lista.forEach(p=>{
+    if(p.cat!==catActual){ catActual=p.cat; html+='<div class="cat">'+esc(p.cat)+'</div>'; }
+    const q=carrito[p.k]||0;
+    html+='<div class="it">'
+      +'<div class="inf"><div class="nm">'+esc(p.name)+'</div>'
+      +(p.desc?'<div class="ds">'+esc(p.desc)+'</div>':'')
+      +'<div class="pr">'+fmt(p.price)+'</div></div>'
+      +'<div class="qty">'
+      +(q>0?'<button onclick="menos(\''+p.k+'\')" aria-label="Quitar uno">−</button><span class="n">'+q+'</span>':'')
+      +'<button class="add" onclick="mas(\''+p.k+'\')" aria-label="Agregar">+</button>'
+      +'</div></div>';
+  });
+  $('cuerpo').innerHTML=html;
+  pintarBarra();
+}
+function pintarBarra(){
+  const n=nItems();
+  $('barra').style.display=n>0?'block':'none';
+  $('barN').textContent=n+(n===1?' producto':' productos');
+  $('barT').textContent=fmt(total());
+  $('barBtn').disabled=(menu.abierto===false);
+}
+function mas(k){ carrito[k]=(carrito[k]||0)+1; if(carrito[k]>99)carrito[k]=99; render(); }
+function menos(k){ carrito[k]=(carrito[k]||0)-1; if(carrito[k]<=0)delete carrito[k]; render(); }
+
+function abrirResumen(){
+  if(menu.abierto===false){toast('En este momento no se reciben pedidos');return;}
+  if(!nItems()){toast('Elige al menos un producto');return;}
+  let h='';
+  for(const k in carrito){
+    const p=prodDe(k); if(!p)continue;
+    h+='<div class="ln"><span>'+(carrito[k]>1?'<b>'+carrito[k]+'× </b>':'')+esc(p.name)+'</span><span>'+fmt((+p.price||0)*carrito[k])+'</span></div>';
+  }
+  h+='<div class="ln" style="border:none;font-size:16px;font-weight:700;padding-top:9px"><span>Total</span><span>'+fmt(total())+'</span></div>';
+  $('resumen').innerHTML=h;
+  $('hoja').classList.add('open');
+  setTimeout(()=>{const n=$('nombre');if(n&&!n.value)n.focus();},120);
+}
+function cerrarResumen(){ $('hoja').classList.remove('open'); }
+$('hoja').addEventListener('click',e=>{ if(e.target===$('hoja'))cerrarResumen(); });
+
+function nuevaClave(){
+  return PREFIJO+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
+}
+function nuevoCodigo(){ return String(1000+Math.floor(Math.random()*9000)); }
+
+async function confirmar(){
+  if(enviando)return;
+  if(menu.abierto===false){toast('En este momento no se reciben pedidos');return;}
+  const nombre=String($('nombre').value||'').trim().slice(0,40);
+  if(nombre.length<2){toast('Escribe tu nombre');$('nombre').focus();return;}
+  if(!nItems()){toast('Tu pedido está vacío');return;}
+  const items=[];
+  for(const k in carrito){
+    const p=prodDe(k); if(!p)continue;
+    items.push({name:p.name,qty:carrito[k],price:(+p.price||0)});
+  }
+  if(!items.length){toast('Tu pedido está vacío');return;}
+  enviando=true;
+  const btn=$('btnEnviar'); btn.disabled=true; btn.textContent='Enviando…';
+  const codigo=nuevoCodigo();
+  const payload={v:1,estado:'nuevo',num:codigo,nombre:nombre,
+    nota:String($('nota').value||'').trim().slice(0,200),
+    items:items,ts:Date.now(),
+    tot:total()};
+  let clave=null,err=null;
+  for(let intento=0;intento<4&&!clave;intento++){
+    const k=nuevaClave();
+    try{
+      const {error}=await sb.from('econativo_state').insert({key:k,payload:payload,updated_at:new Date().toISOString()});
+      if(error)throw error;
+      clave=k;
+    }catch(e){ err=e; }
+  }
+  enviando=false;
+  if(!clave){
+    btn.disabled=false; btn.textContent='Confirmar pedido';
+    toast('No se pudo enviar. Revisa tu conexión e intenta otra vez.');
+    console.warn('[Pedido]',err&&err.message);
+    return;
+  }
+  cerrarResumen();
+  carrito={};
+  $('barra').style.display='none';
+  $('aviso').style.display='none';
+  $('cuerpo').innerHTML='<div class="ok-card">'
+    +'<div style="font-size:15px;color:var(--ts)">¡Listo, '+esc(nombre.split(' ')[0])+'!</div>'
+    +'<div style="font-size:12.5px;color:var(--ts);margin-top:3px">Tu número de pedido es</div>'
+    +'<div class="cod">#'+codigo+'</div>'
+    +'<div id="estadoP" style="font-size:13px;color:var(--wn);font-weight:600;margin-top:10px">Enviado · esperando confirmación del local…</div>'
+    +'<div style="font-size:12.5px;color:var(--ts);margin-top:14px;line-height:1.5">Muestra este número al llegar.<br>El pago se realiza en el local.</div>'
+    +'<button class="ghost" style="margin-top:18px;width:100%" onclick="location.reload()">Hacer otro pedido</button>'
+    +'</div>';
+  vigilar(clave);
+}
+/* Mira su propia fila: cuando el local lo recoge, el cliente lo ve. */
+function vigilar(clave){
+  let intentos=0;
+  const iv=setInterval(async()=>{
+    intentos++;
+    if(intentos>60){clearInterval(iv);return;}
+    try{
+      const {data}=await sb.from('econativo_state').select('payload').eq('key',clave).maybeSingle();
+      const st=data&&data.payload&&data.payload.estado;
+      if(st&&st!=='nuevo'){
+        clearInterval(iv);
+        const e=$('estadoP');
+        if(e){e.style.color='var(--ok)';e.textContent='Recibido en el local ✓';}
+      }
+    }catch(e){}
+  },10000);
+}
+
+(async()=>{
+  try{
+    sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+    const {data,error}=await sb.from('econativo_state').select('payload').eq('key',CARTA_KEY).maybeSingle();
+    if(error)throw error;
+    const p=data&&data.payload;
+    if(p&&Array.isArray(p.cats))menu={abierto:p.abierto!==false,cats:p.cats,mensaje:String(p.mensaje||'')};
+    if(menu.abierto===false){
+      $('aviso').textContent='En este momento no estamos recibiendo pedidos a distancia. Puedes ver el menú.';
+      $('aviso').style.display='block';
+    }else if(menu.mensaje){
+      $('aviso').style.background='var(--bm)';
+      $('aviso').textContent=menu.mensaje;
+      $('aviso').style.display='block';
+    }
+    render();
+  }catch(e){
+    $('cuerpo').innerHTML='<div class="msg">No se pudo cargar el menú.<br><span style="font-size:12px;color:var(--tl)">'+esc(e&&e.message||'')+'</span><br><button class="ghost" style="margin-top:16px" onclick="location.reload()">Reintentar</button></div>';
+  }
+})();
+</script>
+</body></html>
