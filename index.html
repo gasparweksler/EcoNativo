@@ -106,6 +106,7 @@ body.dark input::placeholder,body.dark textarea::placeholder{color:var(--tl)}
 body.dark .sc.hi,body.dark .tc.occupied,body.dark .pb2.active,body.dark .cj-status.open,body.dark .pi.saved,body.dark .sbdg.ok,body.dark .ob-ready,body.dark .sb-mesa{background:#22301f;border-color:#3a5238}
 body.dark .tc.pending,body.dark .ob-pending,body.dark .sbdg.low,body.dark .ki-note,body.dark .pending-tag{background:#33301c;border-color:#5a4a1e}
 body.dark .tc.canceled,body.dark .cj-status.closed,body.dark .ob-canceled,body.dark .sbdg.out{background:#341f1f;border-color:#5a2e2e}
+body.dark .ob-closed{background:#2a2622;color:#bdae99}
 body.dark .mc-icon,body.dark .cbdg.mostr,body.dark .ci-note,body.dark .sb-mc,body.dark .mi-tag,body.dark .ob-preparing,body.dark .ktm{background:#1e2a36}
 /* Sidebar / navbar: el texto usaba var(--wh) (oscuro en noche) → forzar texto claro */
 body.dark .nb{color:#ece4d8}
@@ -319,7 +320,7 @@ body.dark .info-note b{color:#7fb0e0}
 .os{font-size:11px;color:var(--ts);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ot{font-size:13px;font-weight:700;color:var(--bm);white-space:nowrap}
 .ob{font-size:15px;padding:4px 10px;border-radius:20px;font-weight:700}
-.ob-pending{background:#FDF5E0;color:var(--wn)}.ob-preparing{background:#E8F0F8;color:var(--inf)}.ob-ready{background:#EEF5E8;color:var(--ok)}.ob-canceled{background:#FEF0F0;color:var(--er)}
+.ob-pending{background:#FDF5E0;color:var(--wn)}.ob-preparing{background:#E8F0F8;color:var(--inf)}.ob-ready{background:#EEF5E8;color:var(--ok)}.ob-canceled{background:#FEF0F0;color:var(--er)}.ob-closed{background:#EFE7D6;color:var(--ts)}
 .noo{text-align:center;padding:1.5rem;color:var(--tl)}
 .noo i{font-size:32px;display:block;margin-bottom:6px}
 
@@ -1639,7 +1640,7 @@ function callKitchen(){
 
 /* ── STATE ── */
 let cRole='admin',cUser='',cTable=null,cart=[],isMC=false;
-let pType='',pIngs=[],pSauce=null;
+let pType='',pIngs=[],pSauce=null,pItem=null;
 let sItem=null,sIngs=[],sMax=2,sExtra=900;
 let aCartaCat='Todos';
 let cartaButtons=null; /* categorías elegidas como botones en la Carta (null = todas) */
@@ -3196,9 +3197,37 @@ function _refreshOrderView(order){
   renderMenu();
 }
 
+/* ══════════════════════════════════════════════════════════════════════
+   REGLAS COMERCIALES DE PERSONALIZACIÓN — ÚNICA FUENTE DE VERDAD
+   Las usan, sin duplicarlas: el selector del garzón (Pedido), la publicación
+   del menú en línea y la revalidación de los pedidos que llegan por el QR.
+   PIZZA   → los primeros PIZZA_INC ingredientes van incluidos en el precio
+             base del producto; cada uno extra suma PIZZA_EXTRA; la salsa
+             adicional (una sola) suma PIZZA_SALSA.
+   SÁNDWICH / «elección de ingredientes» → cada producto trae SUS PROPIAS
+             condiciones (ingMax incluidos, ingExtra por cada extra). Son
+             reglas distintas a propósito: no se unifican con las de pizza.
+   ══════════════════════════════════════════════════════════════════════ */
+const PIZZA_INC=3, PIZZA_EXTRA=900, PIZZA_SALSA=1500;
+function _pizzaExtra(n){ return Math.max(0,(parseInt(n,10)||0)-PIZZA_INC)*PIZZA_EXTRA; }
+function _pizzaTotal(base,n,salsa){ return Math.max(0,parseInt(base,10)||0)+_pizzaExtra(n)+(salsa?PIZZA_SALSA:0); }
+function _pizzaDetalle(ings,salsa){ return [...(ings||[]),salsa?('+ Salsa '+salsa):''].filter(Boolean).join(', ')||'Sin extras'; }
+/* Condiciones propias del producto con elección de ingredientes */
+function _ingInc(item){ return item&&item.ingMax!=null?Math.max(0,parseInt(item.ingMax,10)||0):((item&&item.sandwichMax)||2); }
+function _ingExtraPrecio(item){ return item&&item.ingExtra!=null?Math.max(0,parseInt(item.ingExtra,10)||0):900; }
+function _ingExtra(n,inc,extra){ return Math.max(0,(parseInt(n,10)||0)-Math.max(0,parseInt(inc,10)||0))*Math.max(0,parseInt(extra,10)||0); }
+function _ingTotal(base,n,inc,extra){ return Math.max(0,parseInt(base,10)||0)+_ingExtra(n,inc,extra); }
+function _ingDetalle(ings,inc,extra){
+  const n=(ings||[]).length, sobra=Math.max(0,n-Math.max(0,parseInt(inc,10)||0));
+  return ((ings||[]).join(', ')||'Sin ingredientes')+(sobra>0&&(parseInt(extra,10)||0)>0?` (+${sobra} extra)`:'');
+}
+/* Un ingrediente es válido solo si está en el catálogo del local (cualquier categoría) */
+function _ingValido(n){ const s=String(n||'').trim(); if(!s)return ''; for(const c of ING_CATS){ const hit=_ingList(c).find(x=>String(x).toLowerCase()===s.toLowerCase()); if(hit)return hit; } return ''; }
+function _esSalsa(n){ const s=String(n||'').trim(); const hit=_ingList('Salsa Adicional').find(x=>String(x).toLowerCase()===s.toLowerCase()); return hit||''; }
+
 /* ── PIZZA ── */
 function openPM(item){
-  pType=item.pizzaType;pIngs=[];pSauce=null;
+  pItem=item;pType=item.pizzaType;pIngs=[];pSauce=null;
   $('pizzaSub').textContent=`${item.name} · Base: ${fmt(item.price)}`;
   const esc=n=>n.replace(/'/g,String.fromCharCode(39));
   const hdr=t=>`<h4 style="font-size:10px;color:var(--ts);text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px;font-weight:600">${t}</h4>`;
@@ -3208,12 +3237,22 @@ function openPM(item){
   let html=['Proteínas','Quesos','Verduras'].filter(c=>_ingList(c).length).map(cat=>`<div style="margin-bottom:.6rem">${hdr(cat)}<div class="chips">${_ingList(cat).map(n=>chip(n,'tPI')).join('')}</div></div>`).join('');
   if(_ingList('Salsa Adicional').length)html+=`<div style="margin-bottom:.6rem">${hdr('Salsa adicional (+$1.500)')}<div class="chips" id="pSauces">${_ingList('Salsa Adicional').map(n=>chip(n,'tPS')).join('')}</div></div>`;
   $('pizzaChips').innerHTML=html;
-  updPP(item.price);openMod('pizzaModal');
+  updPP();openMod('pizzaModal');
 }
-function tPI(el,n){el.classList.toggle('sel');pIngs=el.classList.contains('sel')?[...pIngs,n]:pIngs.filter(i=>i!==n);updPP(pType==='vegana'?7500:6000);}
-function tPS(el,n){document.querySelectorAll('#pSauces .chip').forEach(c=>c.classList.remove('sel'));pSauce=pSauce===n?null:n;if(pSauce)el.classList.add('sel');updPP(pType==='vegana'?7500:6000);}
-function updPP(base){const ex=Math.max(0,pIngs.length-3)*900,sc=pSauce?1500:0;$('pIngCnt').textContent=pIngs.length+' ingrediente'+(pIngs.length!==1?'s':'');$('pExtra').textContent=pIngs.length>3?`${pIngs.length-3} extra = +${fmt(ex)}`:'Primeros 3 incluidos';$('pTotal').textContent=fmt(base+ex+sc);}
-function confirmPizza(){const base=pType==='vegana'?7500:6000,ex=Math.max(0,pIngs.length-3)*900,sc=pSauce?1500:0;cart.push({name:pType==='vegana'?'Pizza Vegana':'Pizza Tradicional',price:base+ex+sc,qty:1,detail:[...pIngs,pSauce?'+ Salsa '+pSauce:''].filter(Boolean).join(', ')||'Sin extras',isPizza:true,note:''});closeMod('pizzaModal');renderCart();showToast('Pizza agregada','ok');}
+function _pzBase(){ return pItem?Math.max(0,parseInt(pItem.price,10)||0):(pType==='vegana'?7500:6000); }
+function tPI(el,n){el.classList.toggle('sel');pIngs=el.classList.contains('sel')?[...pIngs,n]:pIngs.filter(i=>i!==n);updPP();}
+function tPS(el,n){document.querySelectorAll('#pSauces .chip').forEach(c=>c.classList.remove('sel'));pSauce=pSauce===n?null:n;if(pSauce)el.classList.add('sel');updPP();}
+function updPP(){
+  const base=_pzBase();
+  $('pIngCnt').textContent=pIngs.length+' ingrediente'+(pIngs.length!==1?'s':'');
+  $('pExtra').textContent=pIngs.length>PIZZA_INC?`${pIngs.length-PIZZA_INC} extra = +${fmt(_pizzaExtra(pIngs.length))}`:`Primeros ${PIZZA_INC} incluidos`;
+  $('pTotal').textContent=fmt(_pizzaTotal(base,pIngs.length,pSauce));
+}
+function confirmPizza(){
+  const nombre=(pItem&&pItem.name)||(pType==='vegana'?'Pizza Vegana':'Pizza Tradicional');
+  cart.push({name:nombre,price:_pizzaTotal(_pzBase(),pIngs.length,pSauce),qty:1,detail:_pizzaDetalle(pIngs,pSauce),isPizza:true,note:''});
+  closeMod('pizzaModal');renderCart();showToast('Pizza agregada','ok');
+}
 
 /* ════════ VARIANTES (Jugos / Smoothies / Alfajores — estilo "elige una opción") ════════ */
 function openVariantModal(item){
@@ -3320,8 +3359,8 @@ let _ingTs=0;
 function _ingList(cat){return Array.isArray(ingredientes[cat])?ingredientes[cat]:[];}
 function openSM(item){
   sItem=item;sIngs=[];
-  sMax=(item.ingMax!=null?item.ingMax:(item.sandwichMax||2));
-  sExtra=(item.ingExtra!=null?item.ingExtra:900);
+  sMax=_ingInc(item);
+  sExtra=_ingExtraPrecio(item);
   $('sandwichSub').textContent=`${item.name} · ${fmt(item.price)} · Incluye ${sMax}, extra +${fmt(sExtra)} c/u`;
   $('sandwichMaxMsg').textContent=`Incluye ${sMax} · sin extras`;
   /* Todas las categorías de ingredientes son seleccionables en el sándwich */
@@ -3335,17 +3374,15 @@ function toggleSI(el,n){
   updSandwichTotal();
 }
 function updSandwichTotal(){
-  const extra=Math.max(0,sIngs.length-sMax)*sExtra;
+  const extra=_ingExtra(sIngs.length,sMax,sExtra);
   $('sandwichCount').textContent=sIngs.length;
-  $('sandwichTotal').textContent=sItem?fmt(sItem.price+extra):'$0';
+  $('sandwichTotal').textContent=sItem?fmt(_ingTotal(sItem.price,sIngs.length,sMax,sExtra)):'$0';
   const msg=$('sandwichMaxMsg');
   if(msg)msg.textContent=`Incluye ${sMax} · ${sIngs.length>sMax?(sIngs.length-sMax)+' extra = +'+fmt(extra):'sin extras'}`;
 }
 function confirmSandwich(){
   if(!sItem)return;
-  const extra=Math.max(0,sIngs.length-sMax)*sExtra;
-  const detail=(sIngs.join(', ')||'Sin ingredientes')+(extra>0?` (+${sIngs.length-sMax} extra)`:'');
-  cart.push({name:sItem.name,price:sItem.price+extra,qty:1,detail,isSandwich:true,note:''});
+  cart.push({name:sItem.name,price:_ingTotal(sItem.price,sIngs.length,sMax,sExtra),qty:1,detail:_ingDetalle(sIngs,sMax,sExtra),isSandwich:true,note:''});
   closeMod('sandwichModal');renderCart();showToast(sItem.name+' agregado','ok');
 }
 
@@ -10509,10 +10546,13 @@ async function renderPublicCartaViewer(){
    queda en verde. Una mesa vacía (sin productos) nunca aparece. */
 function _kVisibleItems(o){ return ((o&&o.items)||[]).filter(it=>it&&!it.kdisp); }
 function _enCocina(o){
-  if(!o||o.status==='closed')return false;
-  /* Un pedido a distancia (QR) NO pasa por Cocina: se cobra desde la bandeja de la
-     vista de Mesas. Así la cola de Cocina y su campana siguen siendo las de siempre. */
-  if(o.remoto)return false;
+  if(!o)return false;
+  /* Un pedido a distancia (QR) entra a Cocina SOLO cuando el administrador lo
+     envía con el botón «Enviar a cocina». Antes vive solo en la vista de Mesas. */
+  if(o.remoto&&!o.remCocina)return false;
+  /* COBRAR O CERRAR NO SACA NADA DE COCINA. Un pedido ya cobrado sigue visible
+     mientras cocina no lo elimine: la única salida es el botón Eliminar de la
+     propia vista de Cocina (que marca kdisp en cada producto). */
   _normOrder(o); return _kVisibleItems(o).length>0;
 }
 function renderKitchen(){
@@ -10523,16 +10563,17 @@ function renderKitchen(){
   $('kitchenGrid').innerHTML=active.map(o=>{
     /* El "completado" se guarda en cada ítem (item.kdone): viaja con el pedido y nunca
        colisiona entre instancias del mismo id. Por defecto undefined → NADA tachado al llegar. */
-    const statusLabels={pending:'Pendiente',preparing:'Preparando',ready:'Listo',canceled:'Cancelado'};
+    const statusLabels={pending:'Pendiente',preparing:'Preparando',ready:'Listo',canceled:'Cancelado',closed:'Cobrado'};
     return `<div class="kc ${o.status}">
       <div class="kcH">
-        <div><div class="ktn">${_lugarDe(o)}</div><div class="kw"><i class="ti ti-user" style="font-size:9px" aria-hidden="true"></i> ${o.waiter}</div></div>
+        <div><div class="ktn">${_lugarDe(o)}</div><div class="kw"><i class="ti ti-user" style="font-size:9px" aria-hidden="true"></i> ${o.waiter||(o.remoto?'Pedido por QR':'')}</div></div>
         <div style="text-align:right">
           <div class="ktm" style="font-size:15px;color:var(--ts)">Ingresado hace ${elapsed(o.time)}</div>
           ${o.kitchenStartTime?`<div class="ktm" style="color:var(--bm);font-weight:700;font-variant-numeric:tabular-nums" id="ktimer-${o.id}"><i class="ti ti-clock" style="font-size:9px"></i> ${_fmtDur(Date.now()-o.kitchenStartTime)}</div>`:''}
           <div class="ob ob-${o.status}" style="margin-top:2px">${statusLabels[o.status]||o.status}</div>
         </div>
       </div>
+      ${(o.remoto&&(o.clientName||o.remNota))?`<div style="margin:0 0 7px;padding:7px 9px;background:var(--cr);border:1px solid var(--inf);border-radius:8px;font-size:14px;color:var(--tm)"><i class="ti ti-device-mobile" style="font-size:14px;color:var(--inf)"></i> <strong>A distancia${o.remNum?(' #'+_esc(o.remNum)):''}</strong>${o.clientName?(' · '+_esc(o.clientName)):''}${o.remNota?`<div style="margin-top:4px;color:var(--wn);font-weight:700"><i class="ti ti-alert-triangle" style="font-size:13px"></i> ${_esc(o.remNota)}</div>`:''}</div>`:''}
       <div class="ki">${_kVisibleItems(o).map(item=>`<div class="ki-row" style="background:${_kItemBg(item.kstate)};border-radius:8px;padding:7px 8px;margin-bottom:6px;flex-wrap:wrap;align-items:center">
         ${o.status!=='canceled'?`<div class="kck ${item.kdone?'done':''}" onclick="tkI('${o.id}','${item.uid}')">${item.kdone?'<i class="ti ti-check" style="font-size:17px" aria-hidden="true"></i>':''}</div>`:`<div style="width:30px;flex-shrink:0;text-align:center;color:var(--er)"><i class="ti ti-x" style="font-size:18px" aria-hidden="true"></i></div>`}
         <div class="kn ${item.kdone?'done':''}">${item.qty>1?item.qty+'× ':''}${item.name}${item.detail?`<div style="font-size:13px;color:var(--ts)">${item.detail}</div>`:''}${(item.note&&item.noteKitchen!==false)?`<div class="ki-note" style="background:var(--wn);color:#fff;border-radius:6px;padding:3px 8px;margin-top:4px;font-weight:700;display:inline-flex;align-items:center;gap:4px"><i class="ti ti-alert-triangle" style="font-size:12px;vertical-align:-1px" aria-hidden="true"></i> ${item.note}</div>`:''}</div>
@@ -10547,6 +10588,7 @@ function renderKitchen(){
         ${o.status==='preparing'?`<button class="bkr" onclick="kReady('${o.id}')"><i class="ti ti-check" style="font-size:15px" aria-hidden="true"></i> Completado</button>`:''}
         ${o.status==='ready'?`<div style="flex:1;text-align:center;font-size:15px;color:var(--ok);font-weight:700"><i class="ti ti-check-circle" style="font-size:17px;vertical-align:-2px" aria-hidden="true"></i> Listo para servir</div>`:''}
         ${o.status==='canceled'?`<div style="flex:1;text-align:center;font-size:15px;color:var(--er);font-weight:700"><i class="ti ti-x-circle" style="font-size:17px;vertical-align:-2px" aria-hidden="true"></i> Cancelado por Cocina</div>`:''}
+        ${o.status==='closed'?`<div style="flex:1;text-align:center;font-size:14px;color:var(--ts);font-weight:700"><i class="ti ti-receipt" style="font-size:16px;vertical-align:-2px" aria-hidden="true"></i> Ya cobrado · sigue aquí hasta que lo elimines</div>`:''}
         <button class="bkd" onclick="kDel('${o.id}')" style="${o.status==='canceled'?'background:var(--er);color:#fff':''}" title="${o.status==='canceled'?'Eliminar de cocina':'Eliminar de cocina'}"><i class="ti ti-trash" style="font-size:15px" aria-hidden="true"></i> Eliminar</button>
       </div>
     </div>`;
@@ -10589,13 +10631,15 @@ function tkI(oid,key){
 }
 function kStart(oid){
   const o=getOrder(oid);if(!o)return;
+  /* Un pedido ya cobrado no vuelve a abrirse desde Cocina (rompería la venta). */
+  if(o.status==='closed'){showToast('Este pedido ya fue cobrado','del');return;}
   _alertaPararPrefijo('ped:'+oid+'#');   /* cocina confirmó: esta alerta se calla */
   o.status='preparing';
   o.kitchenStartTime=Date.now();
   showToast('Preparación iniciada','ok');
   renderKitchen();broadcastState(); /* broadcastState ya persiste en Supabase (pushToSupabase) */
 }
-function kReady(oid){const o=getOrder(oid);if(o){_alertaPararPrefijo('ped:'+oid+'#');o.status='ready';showBell('✅ Listo · '+(_lugarDe(o)));showToast('Pedido listo ✓','ok');renderKitchen();broadcastState();}}
+function kReady(oid){const o=getOrder(oid);if(o&&o.status==='closed'){showToast('Este pedido ya fue cobrado','del');return;}if(o){_alertaPararPrefijo('ped:'+oid+'#');o.status='ready';showBell('✅ Listo · '+(_lugarDe(o)));showToast('Pedido listo ✓','ok');renderKitchen();broadcastState();}}
 function kDel(oid){
   /* Eliminación instantánea de la vista de Cocina (sin confirmación).
      La mesa/pedido sigue activo para Administrador y Garzones. */
@@ -11159,6 +11203,9 @@ function _mergeOrder(lo,ro){
   const items=[...byUid.values()].sort(_byAt);
   const m=Object.assign({},base,{items,rmItems:rm});
   m.kitchenSeenCount=Math.max(lo.kitchenSeenCount||0,ro.kitchenSeenCount||0);
+  /* «Enviado a cocina» es irreversible: si CUALQUIER equipo ya lo envió, queda
+     enviado aunque otro traiga una copia vieja (igual que kdisp a nivel producto). */
+  if(lo.remCocina||ro.remCocina){ m.remCocina=true; m.remCocinaTs=Math.max(lo.remCocinaTs||0,ro.remCocinaTs||0)||Date.now(); m.remCocinaPor=lo.remCocinaPor||ro.remCocinaPor||''; }
   m._kv=2;
   /* Pagos por división: UNIÓN por referencia — un pago registrado en un equipo jamás se pierde
      ni se duplica, aunque dos personas paguen a la vez en dispositivos distintos. */
@@ -11278,9 +11325,13 @@ function getSerializableState(){
    Se conservan los cerrados recientes (3 h) por si alguna vista los referencia justo tras cobrar. */
 function _pruneClosedOrders(){
   const CUT=Date.now()-3*3600*1000;
+  const CUT_COCINA=Date.now()-24*3600*1000;  /* los que cocina todavía tiene en pantalla duran más */
   for(let i=orders.length-1;i>=0;i--){
     const o=orders[i];
     if(o&&o.status==='closed'&&(o.closedAt||0)<CUT){
+      /* Cobrar NO saca nada de Cocina: si cocina todavía lo ve, no se poda
+         (hasta 24 h, para que el estado no crezca sin límite si nadie lo elimina). */
+      try{ if((o.closedAt||0)>=CUT_COCINA&&_kVisibleItems(o).length>0)continue; }catch(e){}
       /* Lápida con los productos cobrados: un equipo que estuvo desconectado horas con la cuenta
          aún abierta NO puede revivirla (cobro duplicado); solo se rescata lo que nunca se cobró. */
       _tombOrder(o);
@@ -11318,7 +11369,7 @@ async function _syncHistory(){
 /* Versión de NIVEL PEDIDO (_mts) y de NIVEL PRODUCTO (_its), por separado: un cambio de Cocina
    en un producto y un producto nuevo agregado por el garzón son cambios independientes. */
 let _ordSig={}, _itemSig={};
-function _ordSigOf(o){ try{ return JSON.stringify([o.status,o.tableId,o.type,o.waiter,o.tip,o.discount,o.discountInfo,o.haber,o.splitDisc,o.pago,o.clientName,o.clientId,o.kitchenHidden,o.kitchenStartTime,o.stockDescontado,o.closedAt,_splitPays(o).map(p=>p&&p.ref).sort()]); }catch(e){ return 'x'+Math.random(); } }
+function _ordSigOf(o){ try{ return JSON.stringify([o.status,o.tableId,o.type,o.waiter,o.tip,o.discount,o.discountInfo,o.haber,o.splitDisc,o.pago,o.clientName,o.clientId,o.kitchenHidden,o.kitchenStartTime,o.stockDescontado,o.closedAt,o.remCocina,_splitPays(o).map(p=>p&&p.ref).sort()]); }catch(e){ return 'x'+Math.random(); } }
 function _itemSigOf(it){ try{ return JSON.stringify([it.name,it.qty,it.price,it.detail,it.note,it.noteKitchen,it.kstate,it.kStart,it.kEnd,it.kdone,it.kdisp,it.cred?1:0]); }catch(e){ return 'x'+Math.random(); } }
 function _stampOrders(){
   const ids={}, iks={};
@@ -11985,9 +12036,25 @@ const REM_PREFIJO='rorder:';
 let cartaOnline={v:1,abierto:true,updated:0,mensaje:'',cats:[]};
 let _coCargado=false;
 function _coNuevoId(){ return 'P'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
-/* Deja el menú siempre con la misma forma, venga de donde venga */
+/* Deja el menú siempre con la misma forma, venga de donde venga.
+   `tipo` dice cómo se personaliza el producto, con las MISMAS reglas que usa
+   el garzón:  'pizza' → reglas de pizza;  'ing' → elección de ingredientes con
+   sus propias condiciones (inc incluidos, extra por cada uno de más);
+   'simple' → sin personalización. */
 function _coNormalizar(c){
   const out={v:1,abierto:!(c&&c.abierto===false),updated:(c&&+c.updated)||0,mensaje:String((c&&c.mensaje)||'').slice(0,200),cats:[]};
+  /* Catálogo de ingredientes y reglas publicados junto al menú: así el teléfono
+     del cliente ve EXACTAMENTE la misma lista y los mismos números que la app. */
+  out.ings={}; ING_CATS.forEach(k=>{ const src=(c&&c.ings&&Array.isArray(c.ings[k]))?c.ings[k]:[]; out.ings[k]=src.map(x=>String(x||'').trim().slice(0,40)).filter(Boolean).slice(0,80); });
+  out.agotados=((c&&c.agotados)||[]).map(x=>String(x||'').trim()).filter(Boolean).slice(0,120);
+  const r=(c&&c.reglas)||{};
+  out.reglas={
+    pzInc:(r.pzInc!=null?Math.max(0,parseInt(r.pzInc,10)||0):PIZZA_INC),
+    pzExtra:(r.pzExtra!=null?Math.max(0,parseInt(r.pzExtra,10)||0):PIZZA_EXTRA),
+    pzSalsa:(r.pzSalsa!=null?Math.max(0,parseInt(r.pzSalsa,10)||0):PIZZA_SALSA),
+    pzCats:Array.isArray(r.pzCats)&&r.pzCats.length?r.pzCats.slice(0,6):['Proteínas','Quesos','Verduras'],
+    ingCats:Array.isArray(r.ingCats)&&r.ingCats.length?r.ingCats.slice(0,6):ING_CATS.slice()
+  };
   ((c&&c.cats)||[]).forEach(cat=>{
     if(!cat)return;
     const nombre=String(cat.name||'').trim().slice(0,40); if(!nombre)return;
@@ -11995,12 +12062,27 @@ function _coNormalizar(c){
     ((cat.items)||[]).forEach(it=>{
       if(!it)return;
       const n=String(it.name||'').trim().slice(0,70); if(!n)return;
-      nc.items.push({id:String(it.id||_coNuevoId()),name:n,price:Math.max(0,parseInt(it.price,10)||0),desc:String(it.desc||'').trim().slice(0,140),active:it.active!==false});
+      const tipo=(it.tipo==='pizza'||it.tipo==='ing')?it.tipo:'simple';
+      const ni={id:String(it.id||_coNuevoId()),name:n,price:Math.max(0,parseInt(it.price,10)||0),desc:String(it.desc||'').trim().slice(0,140),active:it.active!==false,tipo:tipo};
+      if(tipo==='ing'){ ni.inc=(it.inc!=null?Math.max(0,parseInt(it.inc,10)||0):2); ni.extra=(it.extra!=null?Math.max(0,parseInt(it.extra,10)||0):900); }
+      nc.items.push(ni);
     });
     out.cats.push(nc);
   });
   return out;
 }
+/* Antes de publicar: copia al menú en línea el catálogo de ingredientes vivo,
+   lo que está agotado y las reglas vigentes. El cliente nunca inventa valores. */
+function _coRefrescarIngredientes(){
+  const ings={}; ING_CATS.forEach(k=>{ ings[k]=_ingList(k).slice(); });
+  cartaOnline.ings=ings;
+  const ago=[]; ING_CATS.forEach(k=>_ingList(k).forEach(n=>{ if(!_ingAvailable(n))ago.push(n); }));
+  cartaOnline.agotados=ago;
+  cartaOnline.reglas={pzInc:PIZZA_INC,pzExtra:PIZZA_EXTRA,pzSalsa:PIZZA_SALSA,
+    pzCats:['Proteínas','Quesos','Verduras'],ingCats:ING_CATS.slice()};
+}
+/* ¿Cambió lo que ve el cliente respecto de lo publicado? (para no escribir de más) */
+function _coIngFirma(){ try{ return JSON.stringify([cartaOnline.ings,cartaOnline.agotados,cartaOnline.reglas]); }catch(e){ return ''; } }
 function _coProductos(){ const out=[]; (cartaOnline.cats||[]).forEach(c=>((c&&c.items)||[]).forEach(it=>{ if(it)out.push(it); })); return out; }
 function _coBuscar(nombre){ const n=String(nombre||'').trim().toLowerCase(); return _coProductos().find(it=>String(it.name||'').trim().toLowerCase()===n)||null; }
 function _coURL(){ return _qrBase()+'/pedir/'; }
@@ -12021,6 +12103,7 @@ async function guardarCartaOnline(){
   try{
     if(!_sb){await initSupabase();}
     if(!_sb){showToast('Sin conexión: el menú en línea no se guardó','del');return false;}
+    _coRefrescarIngredientes();
     cartaOnline=_coNormalizar(cartaOnline);
     cartaOnline.updated=Date.now();
     const payload=Object.assign({},cartaOnline,{src:_deviceId});
@@ -12247,7 +12330,8 @@ function renderCartaOnline(){
           <button class="icon-btn" style="border-color:var(--er);color:var(--er)" title="Eliminar categoría" onclick="coDelCat(${ci})"><i class="ti ti-trash"></i></button>
         </div>
         ${(c.items||[]).length?(c.items||[]).map((it,ii)=>`
-          <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:5px 0;border-top:1px dashed var(--br)">
+          <div style="padding:6px 0;border-top:1px dashed var(--br)">
+          <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
             <input type="text" value="${_esc(it.name)}" maxlength="70" onchange="coSetItem(${ci},${ii},'name',this.value)" placeholder="Nombre del producto" style="flex:2;min-width:150px;padding:6px 9px;border:1px solid var(--br);border-radius:6px;font-size:12.5px;background:var(--wh);color:var(--tm)">
             <input type="number" value="${it.price}" min="0" step="100" onchange="coSetItem(${ci},${ii},'price',this.value)" style="width:98px;padding:6px 9px;border:1px solid var(--br);border-radius:6px;font-size:12.5px;text-align:right;background:var(--wh);color:var(--tm)">
             <input type="text" value="${_esc(it.desc||'')}" maxlength="140" onchange="coSetItem(${ci},${ii},'desc',this.value)" placeholder="Descripción (opcional)" style="flex:2;min-width:150px;padding:6px 9px;border:1px solid var(--br);border-radius:6px;font-size:11.5px;background:var(--wh);color:var(--ts)">
@@ -12255,6 +12339,18 @@ function renderCartaOnline(){
               <input type="checkbox" ${it.active!==false?'checked':''} onchange="coSetItem(${ci},${ii},'active',this.checked)" style="width:16px;height:16px;accent-color:var(--ok)">${it.active!==false?'Visible':'Oculto'}
             </label>
             <button class="icon-btn" style="border-color:var(--er);color:var(--er)" title="Eliminar producto" onclick="coDelItem(${ci},${ii})"><i class="ti ti-trash"></i></button>
+          </div>
+          <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:4px;padding-left:2px">
+            <span style="font-size:10.5px;color:var(--ts);white-space:nowrap"><i class="ti ti-salad" style="font-size:12px;color:var(--ol)"></i> El cliente elige ingredientes:</span>
+            <select onchange="coSetItem(${ci},${ii},'tipo',this.value)" style="padding:4px 7px;border:1px solid var(--br);border-radius:6px;background:var(--wh);color:var(--tm);font-size:11.5px;font-weight:600;cursor:pointer">
+              <option value="simple" ${it.tipo!=='pizza'&&it.tipo!=='ing'?'selected':''}>No</option>
+              <option value="pizza" ${it.tipo==='pizza'?'selected':''}>Sí · reglas de pizza</option>
+              <option value="ing" ${it.tipo==='ing'?'selected':''}>Sí · a la medida</option>
+            </select>
+            ${it.tipo==='pizza'?`<span style="font-size:10.5px;color:var(--ok);font-weight:600">Los primeros ${PIZZA_INC} incluidos · cada extra +${fmt(PIZZA_EXTRA)} · salsa adicional +${fmt(PIZZA_SALSA)} <span style="color:var(--tl);font-weight:400">(las mismas reglas del garzón)</span></span>`:''}
+            ${it.tipo==='ing'?`<label style="font-size:10.5px;color:var(--ts);display:flex;align-items:center;gap:4px">Incluidos: <input type="number" min="0" max="20" value="${it.inc!=null?it.inc:2}" onchange="coSetItem(${ci},${ii},'inc',this.value)" style="width:56px;padding:3px 5px;border:1px solid var(--br);border-radius:5px;font-size:11.5px;background:var(--wh);color:var(--tm)"></label>
+            <label style="font-size:10.5px;color:var(--ts);display:flex;align-items:center;gap:4px">Cada extra: $<input type="number" min="0" step="100" value="${it.extra!=null?it.extra:900}" onchange="coSetItem(${ci},${ii},'extra',this.value)" style="width:72px;padding:3px 5px;border:1px solid var(--br);border-radius:5px;font-size:11.5px;background:var(--wh);color:var(--tm)"></label>`:''}
+          </div>
           </div>`).join(''):'<div style="font-size:11.5px;color:var(--tl);padding:4px 0;border-top:1px dashed var(--br)">Esta categoría todavía no tiene productos.</div>'}
         <button class="btn-add-sm" style="margin-top:9px" onclick="coAddItem(${ci})"><i class="ti ti-plus" style="font-size:12px"></i> Agregar producto</button>
       </div>`).join(''):'<div style="background:var(--wh);border:1px dashed var(--br);border-radius:var(--rl);padding:1.4rem;text-align:center;color:var(--ts);font-size:12.5px">El menú en línea está vacío.<br>Crea una categoría (pastelería, sándwiches, cafetería, lo que quieras) o importa una desde la Carta del local.</div>'}
@@ -12308,6 +12404,11 @@ function coSetItem(ci,ii,campo,valor){
   else if(campo==='price'){ it.price=Math.max(0,parseInt(valor,10)||0); }
   else if(campo==='desc'){ it.desc=String(valor||'').trim().slice(0,140); }
   else if(campo==='active'){ it.active=!!valor; renderCartaOnline(); }
+  else if(campo==='tipo'){ it.tipo=(valor==='pizza'||valor==='ing')?valor:'simple';
+    if(it.tipo==='ing'){ if(it.inc==null)it.inc=2; if(it.extra==null)it.extra=900; }
+    renderCartaOnline(); }
+  else if(campo==='inc'){ it.inc=Math.max(0,Math.min(20,parseInt(valor,10)||0)); }
+  else if(campo==='extra'){ it.extra=Math.max(0,parseInt(valor,10)||0); }
   coTocar();
 }
 function coDelItem(ci,ii){
@@ -12332,7 +12433,13 @@ function coImportarCarta(){
       if(!p||p.active===false)return;
       const nombre=String(p.name||'').trim().slice(0,70);
       if(!nombre||yaHay[nombre.toLowerCase()])return;
-      destino.items.push({id:_coNuevoId(),name:nombre,price:Math.max(0,parseInt(p.price,10)||0),desc:'',active:true});
+      /* La personalización viaja con el producto: una pizza de la Carta llega
+         al menú en línea ya configurada con las reglas de pizza, y un sándwich
+         (o cualquier producto con «elección de ingredientes») con LAS SUYAS. */
+      const nuevo={id:_coNuevoId(),name:nombre,price:Math.max(0,parseInt(p.price,10)||0),desc:'',active:true,tipo:'simple'};
+      if(p.isPizza)nuevo.tipo='pizza';
+      else if(p.isSandwich||p.pickIng){ nuevo.tipo='ing'; nuevo.inc=_ingInc(p); nuevo.extra=_ingExtraPrecio(p); }
+      destino.items.push(nuevo);
       yaHay[nombre.toLowerCase()]=1; n++;
     });
   });
@@ -12371,8 +12478,27 @@ function _remIngestar(key,p){
     const nombre=String((x&&x.name)||'').trim().slice(0,70); if(!nombre)return;
     const qty=Math.max(1,Math.min(99,parseInt(x&&x.qty,10)||1));
     const ref=_coBuscar(nombre);
-    const price=ref?(+ref.price||0):Math.max(0,parseInt(x&&x.price,10)||0);
-    const it={name:nombre,qty:qty,price:price,uid:'R'+i+'h'+_h36([key,nombre,qty].join('|')),_at:(+p.ts||Date.now())+i,kdisp:true};
+    /* ── REVALIDACIÓN ──
+       Los ingredientes se vuelven a comprobar contra el catálogo del local y el
+       precio se vuelve a calcular con LAS MISMAS funciones que usa el garzón
+       (_pizzaTotal / _ingTotal). Nada de lo que mande el teléfono se usa como
+       precio: si el producto no existe en el menú en línea, se marca para revisar. */
+    let price=ref?Math.max(0,parseInt(ref.price,10)||0):Math.max(0,parseInt(x&&x.price,10)||0);
+    let detail='';
+    if(ref&&(ref.tipo==='pizza'||ref.tipo==='ing')){
+      const ings=[]; const vistos={};
+      ((x&&x.ings)||[]).forEach(n=>{ const ok=_ingValido(n); if(ok&&!vistos[ok]){vistos[ok]=1;ings.push(ok);} });
+      if(ref.tipo==='pizza'){
+        const salsa=_esSalsa((x&&x.salsa)||'');
+        price=_pizzaTotal(ref.price,ings.length,!!salsa);
+        detail=_pizzaDetalle(ings,salsa||null);
+      }else{
+        price=_ingTotal(ref.price,ings.length,ref.inc,ref.extra);
+        detail=_ingDetalle(ings,ref.inc,ref.extra);
+      }
+    }
+    const it={name:nombre,qty:qty,price:price,uid:'R'+i+'h'+_h36([key,nombre,qty,detail].join('|')),_at:(+p.ts||Date.now())+i};
+    if(detail)it.detail=detail;
     if(!ref)it.revisar=true;
     const nota=String((x&&x.note)||'').trim().slice(0,120);
     if(nota){it.note=nota;it.noteKitchen=false;}
@@ -12488,15 +12614,22 @@ function renderRemOrders(){
         </div>
       </div>
       <div style="margin-top:5px;border-top:1px dashed var(--br);padding-top:5px">
-        ${(o.items||[]).map(it=>`<div style="font-size:11px;color:var(--ts);display:flex;justify-content:space-between;gap:6px;padding:1px 0">
-          <span>${it.qty>1?'<strong>'+it.qty+'×</strong> ':''}${_esc(it.name)}${it.note?` <span style="font-style:italic;color:var(--tl)">(${_esc(it.note)})</span>`:''}</span>
-          <span style="white-space:nowrap">${fmt(it.price*it.qty)}</span>
+        ${(o.items||[]).map(it=>`<div style="font-size:11px;color:var(--ts);padding:2px 0">
+          <div style="display:flex;justify-content:space-between;gap:6px">
+            <span>${it.qty>1?'<strong>'+it.qty+'×</strong> ':''}${_esc(it.name)}${it.note?` <span style="font-style:italic;color:var(--tl)">(${_esc(it.note)})</span>`:''}</span>
+            <span style="white-space:nowrap">${fmt(it.price*it.qty)}</span>
+          </div>
+          ${it.detail?`<div style="font-size:10.5px;color:var(--ol);padding-left:6px;line-height:1.35"><i class="ti ti-salad" style="font-size:11px"></i> ${_esc(it.detail)}</div>`:''}
         </div>`).join('')}
       </div>
       ${o.remNota?`<div style="font-size:10.5px;color:var(--wn);margin-top:4px;font-style:italic"><i class="ti ti-message" style="font-size:10px"></i> ${_esc(o.remNota)}</div>`:''}
       ${revisar?`<div style="font-size:10.5px;color:var(--er);margin-top:4px;font-weight:700"><i class="ti ti-alert-triangle" style="font-size:11px"></i> Hay un producto que ya no está en el menú en línea: revisa su precio antes de cobrar.</div>`:''}
       <div style="font-size:12.5px;color:var(--bm);font-weight:800;margin-top:5px">Total: ${fmt(total)}</div>
-      <div style="display:flex;gap:6px;margin-top:8px">
+      ${cRole==='admin'?(o.remCocina
+        ? `<div style="margin-top:8px;padding:7px 9px;background:var(--cr);border:1px solid var(--ok);border-radius:var(--r);font-size:11px;color:var(--ok);font-weight:700;display:flex;align-items:center;gap:6px"><i class="ti ti-chef-hat" style="font-size:14px"></i> En cocina${o.remCocinaTs?` · enviado hace ${elapsed(o.remCocinaTs)}`:''}</div>`
+        : `<button onclick="enviarRemotoACocina('${o.id}')" title="Decide tú el momento: el pedido no llega a cocina hasta que toques este botón" style="width:100%;margin-top:8px;padding:9px;background:var(--bm);color:#fff;border:none;border-radius:var(--r);font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px"><i class="ti ti-chef-hat" style="font-size:14px"></i> Enviar a cocina</button>`
+      ):(o.remCocina?`<div style="margin-top:8px;font-size:10.5px;color:var(--ok);font-weight:700"><i class="ti ti-chef-hat" style="font-size:12px"></i> En cocina</div>`:`<div style="margin-top:8px;font-size:10.5px;color:var(--tl)"><i class="ti ti-clock" style="font-size:12px"></i> En espera · el administrador lo envía a cocina</div>`)}
+      <div style="display:flex;gap:6px;margin-top:7px">
         <button onclick="cobrarRemoto('${o.id}')" style="flex:2;padding:9px;background:var(--ok);color:#fff;border:none;border-radius:var(--r);font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:5px"><i class="ti ti-receipt" style="font-size:13px"></i> Cobrar</button>
         <button onclick="eliminarRemoto('${o.id}')" title="Eliminar sin cobrar" style="padding:9px 11px;background:transparent;color:var(--er);border:1.5px solid var(--er);border-radius:var(--r);font-size:12px;font-weight:700;cursor:pointer"><i class="ti ti-trash" style="font-size:13px"></i></button>
       </div>
@@ -12549,6 +12682,7 @@ function _waMsgDatosPago(o){
     if(!it)return;
     const q=Math.max(1,parseInt(it.qty,10)||1);
     L.push(String(it.name||'')+' x '+q+' '+e(0x2014)+' '+fmt((+it.price||0)*q));
+    if(it.detail)L.push('   ('+String(it.detail)+')');
   });
   L.push('');
   L.push('*TOTAL A PAGAR: '+fmt(oUnpaid(o))+'*');
@@ -12596,6 +12730,35 @@ function eliminarRemoto(id){
   showToast('Pedido a distancia eliminado','del');
   renderTables(); updateOCBadge(); broadcastState();
 }
+/* ── ENVIAR A COCINA (solo administrador) ──
+   Un pedido a distancia NUNCA llega solo a Cocina: entra a la bandeja de Mesas
+   y se queda ahí hasta que el administrador decide el momento (un cliente puede
+   pedir a las 12:00 para retirar a las 13:30). Al enviarlo se usa exactamente el
+   mismo camino que un pedido de mesa: descuento de inventario, campana de cocina
+   y sincronización por el canal de siempre. */
+function enviarRemotoACocina(id){
+  if(cRole!=='admin'){showToast('Solo el administrador puede enviar pedidos a cocina','del');return;}
+  const o=getOrder(id);
+  if(!o||!o.remoto){showToast('Ese pedido a distancia ya no está disponible','del');return;}
+  if(o.remCocina){showToast('Ese pedido ya está en cocina','del');renderRemOrders();return;}
+  if(o.status==='closed'){showToast('Ese pedido ya fue cobrado','del');return;}
+  if(!(o.items||[]).length){showToast('El pedido no tiene productos','del');return;}
+  _normOrder(o);
+  /* La marca va en el PEDIDO y nunca retrocede al sincronizar (ver _mergeOrder):
+     aunque otro equipo tenga una copia vieja, no puede “desenviarlo”. */
+  o.remCocina=true; o.remCocinaTs=Date.now(); o.remCocinaPor=cUser;
+  o.status='pending'; o.kitchenHidden=false; o.kitchenStartTime=null;
+  /* Inventario: se descuenta AL ENVIAR, igual que en las mesas; el cobro no
+     vuelve a descontar porque mira stockDescontado. */
+  if(!o.stockDescontado){ descontarInventario(o.items); o.stockDescontado=true; }
+  kitchenBellSeq++;
+  try{_bellMarcar(_bellClave(o));}catch(e){}   /* quien envía ya se enteró: no le suena */
+  bellKitchen('🔔 Pedido enviado a cocina · '+_lugarDe(o));
+  showToast('Enviado a cocina 🍳','ok');
+  renderTables(); updateOCBadge(); renderStockAlerts(); broadcastState();
+  const ap=document.querySelector('.page.active');
+  if(ap&&ap.id==='page-kitchen')renderKitchen();
+}
 /* ── QR para los clientes ── */
 function openRemQR(){
   const url=_coURL();
@@ -12631,6 +12794,12 @@ setInterval(()=>{
     const ap=document.querySelector('.page.active');
     const enMesas=!!(ap&&ap.id==='page-tables');
     if(enMesas||(_remTick%4)===0)_remBuscarNuevos();
+    /* Si cambió el catálogo de ingredientes o lo que está agotado, se vuelve a
+       publicar el menú en línea (solo el administrador y solo cuando cambia). */
+    if(cRole==='admin'&&_coCargado&&(_remTick%10)===0){
+      const antes=_coIngFirma(); _coRefrescarIngredientes();
+      if(_coIngFirma()!==antes)guardarCartaOnline();
+    }
     if(_bellReady)_remRevisar();
     _updateRemUI();
   }catch(e){}
