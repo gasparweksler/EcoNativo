@@ -12041,6 +12041,35 @@ function _coNuevoId(){ return 'P'+Date.now().toString(36)+Math.random().toString
    el garzón:  'pizza' → reglas de pizza;  'ing' → elección de ingredientes con
    sus propias condiciones (inc incluidos, extra por cada uno de más);
    'simple' → sin personalización. */
+/* ¿Este producto del menú en línea corresponde a una pizza o a un producto con
+   elección de ingredientes en la Carta del POS? Se busca por nombre exacto.
+   Sirve para que los productos guardados ANTES de esta versión (que no traen la
+   marca «el cliente elige ingredientes») la reciban solos, sin tener que
+   configurarlos a mano uno por uno. La fuente de verdad sigue siendo la Carta. */
+function _menuProdPorNombre(nombre){
+  const n=String(nombre||'').trim().toLowerCase(); if(!n)return null;
+  try{
+    const cats=Object.keys(menuData||{});
+    for(let i=0;i<cats.length;i++){
+      const subs=Object.keys(menuData[cats[i]]||{});
+      for(let j=0;j<subs.length;j++){
+        const arr=menuData[cats[i]][subs[j]]||[];
+        for(let k=0;k<arr.length;k++){
+          const p=arr[k];
+          if(p&&String(p.name||'').trim().toLowerCase()===n)return p;
+        }
+      }
+    }
+  }catch(e){}
+  return null;
+}
+let _coDedujo=false;
+function _coTipoAuto(nombre){
+  const p=_menuProdPorNombre(nombre); if(!p)return null;
+  if(p.isPizza)return {tipo:'pizza'};
+  if(p.isSandwich||p.pickIng)return {tipo:'ing',inc:_ingInc(p),extra:_ingExtraPrecio(p)};
+  return null;
+}
 function _coNormalizar(c){
   const out={v:1,abierto:!(c&&c.abierto===false),updated:(c&&+c.updated)||0,mensaje:String((c&&c.mensaje)||'').slice(0,200),cats:[]};
   /* Catálogo de ingredientes y reglas publicados junto al menú: así el teléfono
@@ -12062,9 +12091,17 @@ function _coNormalizar(c){
     ((cat.items)||[]).forEach(it=>{
       if(!it)return;
       const n=String(it.name||'').trim().slice(0,70); if(!n)return;
-      const tipo=(it.tipo==='pizza'||it.tipo==='ing')?it.tipo:'simple';
+      let tipo=(it.tipo==='pizza'||it.tipo==='ing')?it.tipo:'simple';
+      let inc=it.inc,extra=it.extra;
+      /* Guardado por una versión anterior (sin la marca) y sin una decisión a
+         mano del administrador: se deduce de la Carta, con SUS reglas. */
+      if(it.tipo==null&&!it.tipoFijo){
+        const auto=_coTipoAuto(n);
+        if(auto){ tipo=auto.tipo; if(auto.tipo==='ing'){ inc=auto.inc; extra=auto.extra; } _coDedujo=true; }
+      }
       const ni={id:String(it.id||_coNuevoId()),name:n,price:Math.max(0,parseInt(it.price,10)||0),desc:String(it.desc||'').trim().slice(0,140),active:it.active!==false,tipo:tipo};
-      if(tipo==='ing'){ ni.inc=(it.inc!=null?Math.max(0,parseInt(it.inc,10)||0):2); ni.extra=(it.extra!=null?Math.max(0,parseInt(it.extra,10)||0):900); }
+      if(it.tipoFijo)ni.tipoFijo=true;
+      if(tipo==='ing'){ ni.inc=(inc!=null?Math.max(0,parseInt(inc,10)||0):2); ni.extra=(extra!=null?Math.max(0,parseInt(extra,10)||0):900); }
       nc.items.push(ni);
     });
     out.cats.push(nc);
@@ -12095,6 +12132,10 @@ async function cargarCartaOnline(silencioso){
     if(error)throw error;
     if(data&&data.payload)cartaOnline=_coNormalizar(data.payload);
     _coCargado=true;
+    /* Si se dedujo la personalización de algún producto antiguo, se vuelve a
+       publicar UNA vez para que el teléfono del cliente también la vea.
+       Solo escribe el administrador. */
+    if(_coDedujo&&cRole==='admin'){ _coDedujo=false; guardarCartaOnline(); }
     if(!silencioso&&document.querySelector('.page.active')&&document.querySelector('.page.active').id==='page-cartaonline')renderCartaOnline();
     return true;
   }catch(e){ console.warn('[Menú en línea] no se pudo leer:',e&&e.message); return false; }
@@ -12404,7 +12445,7 @@ function coSetItem(ci,ii,campo,valor){
   else if(campo==='price'){ it.price=Math.max(0,parseInt(valor,10)||0); }
   else if(campo==='desc'){ it.desc=String(valor||'').trim().slice(0,140); }
   else if(campo==='active'){ it.active=!!valor; renderCartaOnline(); }
-  else if(campo==='tipo'){ it.tipo=(valor==='pizza'||valor==='ing')?valor:'simple';
+  else if(campo==='tipo'){ it.tipo=(valor==='pizza'||valor==='ing')?valor:'simple'; it.tipoFijo=true;
     if(it.tipo==='ing'){ if(it.inc==null)it.inc=2; if(it.extra==null)it.extra=900; }
     renderCartaOnline(); }
   else if(campo==='inc'){ it.inc=Math.max(0,Math.min(20,parseInt(valor,10)||0)); }
@@ -12798,7 +12839,7 @@ setInterval(()=>{
        publicar el menú en línea (solo el administrador y solo cuando cambia). */
     if(cRole==='admin'&&_coCargado&&(_remTick%10)===0){
       const antes=_coIngFirma(); _coRefrescarIngredientes();
-      if(_coIngFirma()!==antes)guardarCartaOnline();
+      if(_coDedujo||_coIngFirma()!==antes){ _coDedujo=false; guardarCartaOnline(); }
     }
     if(_bellReady)_remRevisar();
     _updateRemUI();
