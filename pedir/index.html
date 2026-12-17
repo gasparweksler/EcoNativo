@@ -87,6 +87,16 @@
   @keyframes s{to{transform:rotate(360deg)}}
   .ok-card{background:var(--wh);border:1px solid var(--br);border-radius:var(--rl);padding:26px 18px;text-align:center;margin-top:22px}
   .ok-card .cod{font-size:38px;font-weight:800;color:var(--bm);letter-spacing:2px;margin:10px 0 2px}
+  .opc{font-weight:400;color:var(--tl);font-size:11px}
+  .trkb{background:transparent;border:1.5px solid rgba(255,255,255,.55);color:#fff;border-radius:20px;
+    padding:6px 13px;font-size:12px;font-weight:600;cursor:pointer;margin-top:9px;font-family:inherit}
+  .trk-est{border-radius:var(--r);padding:13px 14px;margin-top:12px;text-align:center}
+  .trk-est b{display:block;font-size:16px;margin-bottom:3px}
+  .trk-paso{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:5px 0;color:var(--tl)}
+  .trk-paso.on{color:var(--ts);font-weight:600}
+  .trk-paso .pt{width:20px;height:20px;border-radius:50%;border:2px solid var(--br);flex-shrink:0;
+    display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700}
+  .trk-paso.on .pt{background:var(--ok);border-color:var(--ok);color:#fff}
   .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;background:var(--bd);color:#fff;
     padding:10px 16px;border-radius:22px;font-size:13px;opacity:0;transition:opacity .25s;z-index:60;pointer-events:none;max-width:90%;text-align:center}
   .toast.show{opacity:1}
@@ -95,6 +105,7 @@
 <header>
   <h1>EcoNativo</h1>
   <p>Pide desde tu teléfono</p>
+  <button class="trkb" onclick="abrirTrack()">Rastrea tu pedido</button>
 </header>
 <div id="aviso" class="aviso" style="display:none"></div>
 <div class="wrap">
@@ -122,6 +133,18 @@
       <input type="tel" id="fono" maxlength="12" inputmode="numeric" autocomplete="tel-national" placeholder="9 1234 5678">
     </div>
     <div class="hint" id="hintFono">9 dígitos, sin el +56. Te escribimos por WhatsApp para coordinar el pago.</div>
+    <label>¿Para cuándo quieres tu pedido? <span class="opc">— opcional</span></label>
+    <div class="chips">
+      <button type="button" class="chip" id="fHoy" onclick="setFecha('hoy')">Lo quiero para hoy</button>
+      <button type="button" class="chip" id="fOtra" onclick="setFecha('otra')">Elegir otra fecha</button>
+    </div>
+    <input type="date" id="fecha" style="display:none;margin-top:7px" onchange="cambioFecha()">
+    <label>¿En qué horario quieres retirar tu pedido? <span class="opc">— opcional</span></label>
+    <div class="chips">
+      <button type="button" class="chip" id="hPronto" onclick="setHora('pronto')">Lo antes posible</button>
+      <button type="button" class="chip" id="hOtra" onclick="setHora('otra')">Elegir una hora</button>
+    </div>
+    <input type="time" id="hora" style="display:none;margin-top:7px" onchange="cambioHora()">
     <label for="nota">¿Algo que debamos saber? (opcional)</label>
     <textarea id="nota" maxlength="200" placeholder="Ej: sin azúcar, para llevar"></textarea>
     <div style="display:flex;gap:9px;margin-top:16px">
@@ -129,6 +152,23 @@
       <button class="big" style="flex:1.4" id="btnEnviar" onclick="confirmar()">Confirmar pedido</button>
     </div>
     <div style="font-size:11px;color:var(--tl);margin-top:10px;text-align:center">Te escribimos por WhatsApp para coordinar el pago.</div>
+  </div>
+</div>
+
+<div class="ov" id="track">
+  <div class="sheet">
+    <h2>Rastrea tu pedido</h2>
+    <div style="font-size:12.5px;color:var(--ts);line-height:1.5;margin-bottom:4px">
+      Escribe el número que te dimos al confirmar tu pedido y te mostramos en qué va.
+    </div>
+    <label for="tCod">Número de pedido</label>
+    <input type="text" id="tCod" maxlength="10" autocapitalize="characters" autocomplete="off"
+      placeholder="Ej: ABC123" style="letter-spacing:3px;text-transform:uppercase;font-weight:700;text-align:center">
+    <div id="tRes"></div>
+    <div style="display:flex;gap:9px;margin-top:16px">
+      <button class="ghost" style="flex:1" onclick="cerrarTrack()">Cerrar</button>
+      <button class="big" style="flex:1.4" id="tBtn" onclick="consultarPedido()">Consultar pedido</button>
+    </div>
   </div>
 </div>
 
@@ -377,6 +417,132 @@ function pintarResumen(){
   h+='<div class="ln" style="border:none;font-size:17px;font-weight:700;padding-top:10px"><span>Total</span><span>'+fmt(total())+'</span></div>';
   $('resumen').innerHTML=h;
 }
+/* ── ¿PARA CUÁNDO? — fecha y horario de retiro (ambos OPCIONALES e independientes) ──
+   Valores posibles: fecha = '' | 'hoy' | 'AAAA-MM-DD'   ·   hora = '' | 'pronto' | 'HH:MM'
+   Si el cliente no elige nada, el pedido viaja igual que antes. */
+let selFecha='',selHora='';
+function hoyISO(){
+  const d=new Date();
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function _marcaFecha(){
+  $('fHoy').classList.toggle('sel',selFecha==='hoy');
+  $('fOtra').classList.toggle('sel',!!selFecha&&selFecha!=='hoy');
+}
+function _marcaHora(){
+  $('hPronto').classList.toggle('sel',selHora==='pronto');
+  $('hOtra').classList.toggle('sel',!!selHora&&selHora!=='pronto');
+}
+function setFecha(q){
+  const inp=$('fecha');
+  if(q==='hoy'){
+    /* Tocar de nuevo el mismo botón lo desmarca: la opción sigue siendo opcional. */
+    selFecha=(selFecha==='hoy')?'':'hoy';
+    inp.style.display='none'; inp.value='';
+  }else{
+    if(selFecha&&selFecha!=='hoy'){ selFecha=''; inp.value=''; inp.style.display='none'; }
+    else{ inp.min=hoyISO(); inp.style.display='block'; try{ if(inp.showPicker)inp.showPicker(); }catch(e){} }
+  }
+  _marcaFecha();
+}
+function cambioFecha(){
+  const v=$('fecha').value;
+  if(v&&v<hoyISO()){ toast('Esa fecha ya pasó: elige hoy o un día posterior'); $('fecha').value=''; selFecha=''; _marcaFecha(); return; }
+  selFecha=v||''; _marcaFecha();
+}
+function setHora(q){
+  const inp=$('hora');
+  if(q==='pronto'){
+    selHora=(selHora==='pronto')?'':'pronto';
+    inp.style.display='none'; inp.value='';
+  }else{
+    if(selHora&&selHora!=='pronto'){ selHora=''; inp.value=''; inp.style.display='none'; }
+    else{ inp.style.display='block'; try{ if(inp.showPicker)inp.showPicker(); }catch(e){} }
+  }
+  _marcaHora();
+}
+function cambioHora(){ selHora=$('hora').value||''; _marcaHora(); }
+/* ¿La hora elegida ya pasó? Solo importa cuando el retiro es HOY. */
+function _horaYaPaso(){
+  if(!selHora||selHora==='pronto')return false;
+  if(selFecha&&selFecha!=='hoy'&&selFecha!==hoyISO())return false;
+  const p=selHora.split(':'), d=new Date();
+  const m=(parseInt(p[0],10)||0)*60+(parseInt(p[1],10)||0);
+  return m < (d.getHours()*60+d.getMinutes()-5);
+}
+function _fechaBonita(v){
+  if(!v)return '';
+  if(v==='hoy')return 'hoy';
+  const p=String(v).split('-');
+  if(p.length!==3)return v;
+  const d=new Date(+p[0],+p[1]-1,+p[2]);
+  const dias=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+  const mes=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  return dias[d.getDay()]+' '+d.getDate()+' de '+mes[d.getMonth()];
+}
+function _cuandoTexto(){
+  const f=selFecha?_fechaBonita(selFecha):'';
+  const h=selHora==='pronto'?'lo antes posible':(selHora||'');
+  if(f&&h)return 'Retiro: '+f+(selHora==='pronto'?', lo antes posible':' a las '+h);
+  if(f)return 'Retiro: '+f;
+  if(h)return 'Retiro: '+(selHora==='pronto'?'lo antes posible':'a las '+h);
+  return '';
+}
+
+/* ── «RASTREA TU PEDIDO» ──
+   Consulta pública por número de pedido. A propósito se piden SOLO los campos
+   del estado (payload->>estado y payload->>listoTs): el nombre, el teléfono y
+   el detalle del pedido NI SIQUIERA SALEN de la base de datos, así que esta
+   pantalla no puede mostrar datos de nadie aunque alguien pruebe números. */
+function abrirTrack(){ $('track').classList.add('open'); setTimeout(()=>{const e=$('tCod');if(e)e.focus();},120); }
+function cerrarTrack(){ $('track').classList.remove('open'); }
+$('track').addEventListener('click',e=>{ if(e.target===$('track'))cerrarTrack(); });
+$('tCod').addEventListener('keydown',e=>{ if(e.key==='Enter')consultarPedido(); });
+
+const _TRK={
+  nuevo:{t:'Pedido recibido',d:'Lo registramos correctamente. En un momento lo confirmamos.',c:'var(--wn)',n:1},
+  tomado:{t:'Pedido aceptado',d:'El local confirmó tu pedido y lo está atendiendo.',c:'var(--bm)',n:2},
+  listo:{t:'Listo para retirar',d:'¡Tu pedido ya está preparado! Puedes venir a buscarlo.',c:'var(--ok)',n:3}
+};
+function _trkPintar(est){
+  const i=_TRK[est]||_TRK.nuevo;
+  const paso=(n,txt)=>'<div class="trk-paso'+(i.n>=n?' on':'')+'"><span class="pt">'+(i.n>=n?'✓':n)+'</span>'+txt+'</div>';
+  $('tRes').innerHTML='<div class="trk-est" style="background:var(--cr);border:1.5px solid '+i.c+'">'
+    +'<b style="color:'+i.c+'">'+i.t+'</b>'
+    +'<span style="font-size:12.5px;color:var(--ts)">'+i.d+'</span></div>'
+    +'<div style="margin-top:10px">'
+    +paso(1,'Pedido recibido')+paso(2,'Pedido aceptado')+paso(3,'Listo para retirar')
+    +'</div>';
+}
+let _trkBuscando=false;
+async function consultarPedido(){
+  if(_trkBuscando)return;
+  const cod=String($('tCod').value||'').replace(/[^0-9A-Za-z]/g,'').toUpperCase();
+  if(cod.length<3){ $('tRes').innerHTML='<div class="hint" style="color:var(--er)">Escribe el número de pedido que te dimos al confirmar.</div>'; return; }
+  _trkBuscando=true;
+  const b=$('tBtn'); b.disabled=true; b.textContent='Consultando…';
+  $('tRes').innerHTML='<div class="hint">Buscando tu pedido…</div>';
+  try{
+    const {data,error}=await sb.from('econativo_state')
+      .select('estado:payload->>estado,ts:payload->>ts')
+      .like('key',PREFIJO+'%').eq('payload->>num',cod).limit(5);
+    if(error)throw error;
+    const filas=(data||[]).filter(Boolean);
+    if(!filas.length){
+      $('tRes').innerHTML='<div class="trk-est" style="background:var(--cr);border:1.5px solid var(--br)">'
+        +'<b style="color:var(--ts)">No encontramos ese pedido</b>'
+        +'<span style="font-size:12.5px;color:var(--ts)">Revisa el número e intenta otra vez. Es el que aparece después de confirmar tu pedido.</span></div>';
+    }else{
+      /* Si hubiera más de uno con el mismo número, se muestra el más reciente. */
+      filas.sort((a,b)=>((+b.ts||0)-(+a.ts||0)));
+      _trkPintar(String(filas[0].estado||'nuevo'));
+    }
+  }catch(e){
+    $('tRes').innerHTML='<div class="hint" style="color:var(--er)">No se pudo consultar ahora. Revisa tu conexión e intenta otra vez.</div>';
+    console.warn('[Rastreo]',e&&e.message);
+  }
+  _trkBuscando=false; b.disabled=false; b.textContent='Consultar pedido';
+}
 function abrirResumen(){
   if(menu.abierto===false){toast('En este momento no se reciben pedidos');return;}
   if(!nItems()){toast('Elige al menos un producto');return;}
@@ -391,7 +557,21 @@ $('hoja').addEventListener('click',e=>{ if(e.target===$('hoja'))cerrarResumen();
 function nuevaClave(){
   return PREFIJO+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
 }
-function nuevoCodigo(){ return String(1000+Math.floor(Math.random()*9000)); }
+/* Número de pedido: 6 caracteres de un alfabeto SIN letras/números que se
+   confundan (nada de 0/O, 1/I/L, 2/Z, 5/S, 8/B). Da más de 300 millones de
+   combinaciones, así que es único en la práctica y no se puede adivinar
+   probando números seguidos, como sí pasaba con los 4 dígitos de antes. */
+const COD_ABC='ACDEFGHJKMNPQRTUVWXY34679';
+function nuevoCodigo(){
+  let s='';
+  try{
+    const a=new Uint8Array(6); crypto.getRandomValues(a);
+    for(let i=0;i<6;i++)s+=COD_ABC[a[i]%COD_ABC.length];
+  }catch(e){
+    s=''; for(let i=0;i<6;i++)s+=COD_ABC[Math.floor(Math.random()*COD_ABC.length)];
+  }
+  return s;
+}
 
 async function confirmar(){
   if(enviando)return;
@@ -409,11 +589,15 @@ async function confirmar(){
     return o;
   });
   if(!items.length){toast('Tu pedido está vacío');return;}
+  /* Fecha y horario son opcionales, pero si se eligieron no pueden estar en el pasado. */
+  if(selFecha&&selFecha!=='hoy'&&selFecha<hoyISO()){toast('Esa fecha ya pasó: elige hoy o un día posterior');return;}
+  if(_horaYaPaso()){toast('Esa hora ya pasó. Elige otra hora o «Lo antes posible».');$('hora').focus();return;}
   enviando=true;
   const btn=$('btnEnviar'); btn.disabled=true; btn.textContent='Enviando…';
   const codigo=nuevoCodigo();
   const payload={v:1,estado:'nuevo',num:codigo,nombre:nombre,fono:fono,
     nota:String($('nota').value||'').trim().slice(0,200),
+    fecha:selFecha,hora:selHora,
     items:items,ts:Date.now(),
     tot:total()};
   let clave=null,err=null;
@@ -451,27 +635,33 @@ async function confirmar(){
     +'<div style="font-size:12.5px;color:var(--ts);margin-top:3px">Tu número de pedido es</div>'
     +'<div class="cod">#'+codigo+'</div>'
     +'<div id="estadoP" style="font-size:13px;color:var(--wn);font-weight:600;margin-top:10px">Enviado · esperando confirmación del local…</div>'
-    +'<div style="font-size:12.5px;color:var(--ts);margin-top:14px;line-height:1.5">Muestra este número al llegar.<br>Te escribimos por WhatsApp al <b>+56 '+esc(fono)+'</b> para coordinar el pago.</div>'
-    +'<button class="ghost" style="margin-top:18px;width:100%" onclick="location.reload()">Hacer otro pedido</button>'
+    +(_cuandoTexto()?('<div style="font-size:12.5px;color:var(--bm);font-weight:700;margin-top:8px">'+esc(_cuandoTexto())+'</div>'):'')
+    +'<div style="font-size:12.5px;color:var(--ts);margin-top:14px;line-height:1.5">Guarda este número: con él puedes ver en qué va tu pedido desde «Rastrea tu pedido».<br>Te escribimos por WhatsApp al <b>+56 '+esc(fono)+'</b> para coordinar el pago.</div>'
+    +'<button class="ghost" style="margin-top:14px;width:100%" onclick="abrirTrack()">Rastrea tu pedido</button>'
+    +'<button class="ghost" style="margin-top:8px;width:100%" onclick="location.reload()">Hacer otro pedido</button>'
     +'</div>';
   vigilar(clave);
 }
-/* Mira su propia fila: cuando el local lo recoge, el cliente lo ve. */
+/* Mira su propia fila: cuando el local lo recoge y cuando queda listo, el
+   cliente lo ve sin tener que escribir su número. Pide SOLO el estado, nunca
+   el pedido completo. Se detiene al quedar listo o después de 1 hora. */
 function vigilar(clave){
   let intentos=0;
   const iv=setInterval(async()=>{
     intentos++;
-    if(intentos>60){clearInterval(iv);return;}
+    if(intentos>240){clearInterval(iv);return;}
     try{
-      const {data}=await sb.from('econativo_state').select('payload').eq('key',clave).maybeSingle();
-      const st=data&&data.payload&&data.payload.estado;
-      if(st&&st!=='nuevo'){
+      const {data}=await sb.from('econativo_state').select('estado:payload->>estado').eq('key',clave).maybeSingle();
+      const st=data&&data.estado;
+      const e=$('estadoP');
+      if(st==='listo'){
         clearInterval(iv);
-        const e=$('estadoP');
-        if(e){e.style.color='var(--ok)';e.textContent='Recibido en el local ✓';}
+        if(e){e.style.color='var(--ok)';e.textContent='¡Listo para retirar! Te esperamos 🎉';}
+      }else if(st&&st!=='nuevo'){
+        if(e&&e.dataset.st!=='tomado'){e.dataset.st='tomado';e.style.color='var(--bm)';e.textContent='Pedido aceptado por el local ✓';}
       }
     }catch(e){}
-  },10000);
+  },15000);
 }
 
 (async()=>{
