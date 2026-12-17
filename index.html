@@ -1178,6 +1178,28 @@ body.dark .info-note b{color:#7fb0e0}
   <div class="ma"><button class="bs2" onclick="closeMod(&#39;addProdModal&#39;)">Cancelar</button><button class="bc2" onclick="saveNewProd()">Agregar</button></div>
 </div></div>
 
+<div class="ov" id="traerInvModal"><div class="mb">
+  <h3>Traer productos del Inventario</h3>
+  <div style="font-size:11.5px;color:var(--ts);margin-bottom:8px;line-height:1.5">
+    Estos ítems están en el Inventario pero <strong>no se pueden vender</strong>, porque no existen en la Carta.
+    Marca los que quieras agregar, elige dónde van y ponles precio (el Inventario no guarda precios).
+    Revisa que no sea el mismo producto con otro nombre.
+  </div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:7px">
+    <input type="text" id="tiQ" placeholder="Buscar…" oninput="tiFiltrar()" style="flex:1;min-width:110px;padding:7px 8px;border:1px solid var(--br);border-radius:var(--r);font-size:12px;background:var(--wh);color:var(--tm);font-family:inherit">
+    <select id="tiCatInv" onchange="tiFiltrar()" style="flex:1;min-width:110px;padding:7px 8px;border:1px solid var(--br);border-radius:var(--r);font-size:12px;background:var(--wh);color:var(--tm);font-family:inherit"></select>
+  </div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:var(--cr);border:1px solid var(--br);border-radius:var(--r);padding:7px 8px;margin-bottom:7px">
+    <span style="font-size:11px;color:var(--ts);font-weight:600">Se agregan a:</span>
+    <select id="tiCat" style="flex:1;min-width:100px;padding:6px 7px;border:1px solid var(--br);border-radius:6px;font-size:12px;background:var(--wh);color:var(--tm);font-family:inherit"></select>
+    <select id="tiSub" onchange="tiSubCambio()" style="flex:1;min-width:100px;padding:6px 7px;border:1px solid var(--br);border-radius:6px;font-size:12px;background:var(--wh);color:var(--tm);font-family:inherit"></select>
+    <span style="font-size:11px;color:var(--ts);font-weight:600">Precio para todos: $</span>
+    <input type="number" id="tiPrecioTodos" min="0" step="100" placeholder="0" style="width:78px;padding:6px 7px;border:1px solid var(--br);border-radius:6px;font-size:12px;background:var(--wh);color:var(--tm);font-family:inherit">
+    <button onclick="tiAplicarPrecio()" style="padding:6px 10px;background:var(--bm);color:#fff;border:none;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit">Aplicar</button>
+  </div>
+  <div id="tiList" style="max-height:42vh;overflow:auto"></div>
+  <div class="ma"><button class="bs2" onclick="closeMod(&#39;traerInvModal&#39;)">Cancelar</button><button class="bc2" id="tiBtn" onclick="guardarTraerInv()">Agregar</button></div>
+</div></div>
 <div class="ov" id="pedidosCatModal"><div class="mb">
   <h3>Gestionar categorías</h3>
   <div style="font-size:11px;color:var(--ts);margin-bottom:8px">Elige qué categorías se muestran en Pedidos. Solo controla la visibilidad y es <strong>solo en este dispositivo</strong> (no afecta a otros).</div>
@@ -1799,6 +1821,16 @@ function _saveDelMenu(){ try{ localStorage.setItem('econativo_delmenu',JSON.stri
    así se puede volver a crear un producto con el mismo nombre). */
 function _menuGone(it){ if(!it||!it.name)return false; const t=delMenu[it.name]; return !!t&&(it._pts||0)<=t; }
 function _tombMenu(name){ if(!name)return; delMenu[name]=_nextTs(); _saveDelMenu(); }
+/* ── CATEGORÍAS CREADAS A PROPÓSITO ──
+   Una categoría de Carta recién creada nace VACÍA. Antes, la limpieza de
+   categorías vacías se la llevaba en la primera sincronización y quedaba un
+   callejón sin salida: no aparecía en el selector de «+ Producto», así que
+   tampoco se le podían agregar productos. Ahora, si el administrador la creó
+   (queda registrada en categoryScopes, que se sincroniza), se respeta vacía y
+   se vuelve a poner en su sitio si algún equipo la perdió. Al eliminarla de
+   verdad también se borra su alcance, así que una categoría borrada no vuelve. */
+function _catPropia(c){ const s=categoryScopes[c]; return !!(s&&s.carta!==false); }
+function _restaurarCatsPropias(){ for(const c in categoryScopes){ if(_catPropia(c)&&!menuData[c])menuData[c]={}; } }
 /* Quita de la Carta en memoria todo lo eliminado (incluida la lista inicial de la app). */
 function _applyMenuTombs(){
   let n=0;
@@ -1807,7 +1839,8 @@ function _applyMenuTombs(){
     menuData[cat][sub]=menuData[cat][sub].filter(x=>!_menuGone(x));
     n+=before-menuData[cat][sub].length;
   }
-  for(const cat in menuData){ for(const sub in menuData[cat])if(!menuData[cat][sub].length)delete menuData[cat][sub]; if(!Object.keys(menuData[cat]).length)delete menuData[cat]; }
+  for(const cat in menuData){ for(const sub in menuData[cat])if(!menuData[cat][sub].length)delete menuData[cat][sub]; if(!Object.keys(menuData[cat]).length&&!_catPropia(cat))delete menuData[cat]; }
+  _restaurarCatsPropias();
   return n;
 }
 /* Ubica un producto por nombre en cualquier categoría (evita duplicarlo al recargar).
@@ -9377,6 +9410,7 @@ function _fillSubcatOptions(selectId,current){
   sel.innerHTML='<option value="">Selecciona…</option>'+getSubcategorias().map(s=>`<option value="${s}"${s===current?' selected':''}>${s}</option>`).join('');
 }
 function openAddProd(){
+  _restaurarCatsPropias(); /* para poder elegir también una categoría recién creada */
   _fillSubcatOptions('npSub','');
   /* Poblar el selector de Categoría con las categorías reales (preselecciona la actual si no es "Todos") */
   const sel=$('npCat');
@@ -9567,6 +9601,7 @@ function confirmAssignClient(){
 
 /* ── CARTA ── */
 function renderCarta(){
+  _restaurarCatsPropias(); /* una categoría creada por el admin se ve aunque esté vacía */
   /* Orden preferido de categorías (las no listadas van al final), filtradas por alcance "carta" */
   const _catOrder=['Bebidas Frías','Bebidas Calientes','Platos','Pizzas','Sándwiches','Extras'];
   const _orderedCats=Object.keys(menuData).filter(c=>_catScope(c).carta).sort((a,b)=>{const ia=_catOrder.indexOf(a),ib=_catOrder.indexOf(b);return (ia<0?99:ia)-(ib<0?99:ib);});
@@ -9582,6 +9617,7 @@ function renderCarta(){
   const _catSelHtml=(sel)=>_orderedCats.map(c=>`<option value="${c.replace(/"/g,'&quot;')}"${c===sel?' selected':''}>${c}</option>`).join('');
   let html=`<div style="margin-bottom:.6rem;display:flex;gap:6px;justify-content:flex-end;align-items:center;flex-wrap:wrap">
       <button class="btn-add-sm" style="background:var(--bm)" onclick="openModifyCat()"><i class="ti ti-folders" style="font-size:11px" aria-hidden="true"></i> Modificar categorías</button>
+      ${cRole==='admin'?`<button class="btn-add-sm" style="background:var(--ok)" title="Pasar a la Carta los productos que solo están en el Inventario (y que por eso no se pueden vender)" onclick="openTraerInv()"><i class="ti ti-package-import" style="font-size:11px" aria-hidden="true"></i> Traer del Inventario</button>`:''}
       <button class="btn-add-sm" onclick="openAddProd()"><i class="ti ti-plus" style="font-size:11px" aria-hidden="true"></i> Producto</button>
   </div>`;
   let anyResult=false;
@@ -9648,7 +9684,7 @@ function renderCarta(){
       html+=catHtml;
     }
   });
-  if(!anyResult)html+=`<div class="noo"><i class="ti ti-${q?'search':'inbox'}" aria-hidden="true"></i><p>${q?'Sin resultados':'Categoría vacía — usa "+ Producto" para agregar'}</p></div>`;
+  if(!anyResult)html+=`<div class="noo"><i class="ti ti-${q?'search':'inbox'}" aria-hidden="true"></i><p>${q?'Sin resultados':'Categoría vacía — usa «+ Producto» o «Traer del Inventario» para agregar'}</p></div>`;
   $('cartaMain').innerHTML=html;
 }
 function setAC(c){aCartaCat=c;renderCarta();}
@@ -10077,6 +10113,153 @@ function saveNewProd(){
   aCartaCat=cat; renderCarta();
 }
 
+/* ════════ TRAER PRODUCTOS DEL INVENTARIO A LA CARTA ════════
+   El vínculo Carta → Inventario siempre fue de una sola dirección: lo que se
+   crea en el Inventario NO se puede vender, porque no existe en la Carta. Esto
+   permite pasarlos sin escribirlos de nuevo. Nada se crea sin confirmar, y el
+   precio lo pone el administrador (el Inventario no guarda precios). */
+let _tiSel={}, _tiVista=[];
+/* Todo lo que YA se puede vender: productos de la Carta y también las variedades
+   (una variedad no es un producto suelto, pero se vende igual). */
+function _nombresVendibles(){
+  const s=new Set();
+  for(const c in menuData)for(const sub in menuData[c])(menuData[c][sub]||[]).forEach(it=>{
+    if(!it||!it.name)return;
+    s.add(String(it.name).trim().toLowerCase());
+    if(Array.isArray(it.variants))it.variants.forEach(v=>{ if(v&&v.name)s.add(String(v.name).trim().toLowerCase()); });
+  });
+  return s;
+}
+function _invSinCarta(){
+  const vend=_nombresVendibles();
+  return inventoryItems.filter(x=>x&&x.name&&!vend.has(String(x.name).trim().toLowerCase()));
+}
+/* ¿Es un ingrediente de pizzas/sándwiches? No es un producto que se venda solo:
+   se marca en la lista para no convertirlo en producto por error. */
+function _esIngrediente(nombre){
+  const n=String(nombre||'').trim().toLowerCase(); if(!n)return false;
+  try{ for(let i=0;i<ING_CATS.length;i++){
+    if(_ingList(ING_CATS[i]).some(x=>String(x||'').trim().toLowerCase()===n))return true;
+  } }catch(e){}
+  return false;
+}
+function _tiLlenarSub(sel){
+  _fillSubcatOptions('tiSub',sel||'');
+  const e=$('tiSub'); if(!e)return;
+  e.innerHTML+='<option value="__new__">+ nueva subcategoría…</option>';
+  if(sel)e.value=sel;
+}
+function openTraerInv(){
+  if(cRole!=='admin'){showToast('Solo el administrador puede modificar la Carta','del');return;}
+  _restaurarCatsPropias();
+  const faltan=_invSinCarta();
+  if(!faltan.length){showToast('Todo lo del Inventario ya está en la Carta','ok');return;}
+  _tiSel={};
+  const cats=[...new Set(faltan.map(x=>x.cat).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
+  $('tiCatInv').innerHTML='<option value="">Todas las categorías ('+faltan.length+')</option>'
+    +cats.map(c=>'<option value="'+_esc(c)+'">'+_esc(c)+' ('+faltan.filter(x=>x.cat===c).length+')</option>').join('');
+  $('tiCat').innerHTML=Object.keys(menuData).filter(c=>_catScope(c).carta)
+    .map(c=>'<option value="'+_esc(c)+'"'+(c===aCartaCat?' selected':'')+'>'+_esc(c)+'</option>').join('');
+  _tiLlenarSub('');
+  $('tiQ').value=''; $('tiPrecioTodos').value='';
+  tiFiltrar();
+  openMod('traerInvModal');
+}
+function tiSubCambio(){
+  const sel=$('tiSub'); if(!sel||sel.value!=='__new__')return;
+  const nn=prompt('Nombre de la nueva subcategoría:','');
+  const name=(nn||'').trim();
+  if(!name){ _tiLlenarSub(''); return; }
+  if(Array.isArray(_SUBCAT_USER)&&!_SUBCAT_USER.includes(name))_SUBCAT_USER.push(name);
+  _tiLlenarSub(name);
+}
+function tiFiltrar(){
+  const q=_nm($('tiQ').value||''), catInv=$('tiCatInv').value||'';
+  let lista=_invSinCarta();
+  if(catInv)lista=lista.filter(x=>x.cat===catInv);
+  if(q)lista=lista.filter(x=>_nm(x.name).includes(q));
+  const total=lista.length;
+  _tiVista=lista.slice(0,150);
+  $('tiList').innerHTML=(total
+    ? _tiVista.map((x,i)=>{
+        const sel=!!_tiSel[x.name];
+        return '<label style="display:flex;align-items:center;gap:8px;padding:7px 4px;border-bottom:1px solid var(--cr2);cursor:pointer">'
+          +'<input type="checkbox" data-i="'+i+'" '+(sel?'checked':'')+' onchange="tiMarcar('+i+',this.checked)" style="width:20px;height:20px;accent-color:var(--bm);cursor:pointer;flex-shrink:0">'
+          +'<span style="flex:1;font-size:13px;color:var(--tm)">'+_esc(x.name)
+          +'<span style="font-size:10.5px;color:var(--tl)"> · '+_esc(x.cat||'sin categoría')+' · quedan '+(x.stock!=null?x.stock:'—')+' '+_esc(x.unit||'')+'</span>'
+          +(_esIngrediente(x.name)?'<span style="font-size:9px;color:var(--ol);background:#F3ECE0;padding:1px 5px;border-radius:5px;margin-left:5px;white-space:nowrap">ingrediente</span>':'')
+          +'</span>'
+          +'<span style="font-size:11px;color:var(--ts)">$</span>'
+          +'<input type="number" min="0" step="100" value="'+(sel&&_tiSel[x.name].precio?_tiSel[x.name].precio:'')+'" placeholder="0" oninput="tiPrecio('+i+',this.value)" onclick="event.preventDefault();this.focus()" style="width:76px;padding:5px 6px;border:1px solid var(--br);border-radius:6px;font-size:12px;background:var(--wh);color:var(--tm);font-family:inherit">'
+          +'</label>';
+      }).join('')+(total>_tiVista.length?'<div style="font-size:11px;color:var(--tl);padding:8px 4px">Se muestran '+_tiVista.length+' de '+total+'. Usa el buscador o el filtro de categoría para ver el resto.</div>':'')
+    : '<div style="font-size:12px;color:var(--tl);padding:10px 4px">No hay ítems que coincidan.</div>');
+  tiActualizarBoton();
+}
+function tiMarcar(i,on){
+  const x=_tiVista[i]; if(!x)return;
+  if(on){ if(!_tiSel[x.name])_tiSel[x.name]={precio:Math.max(0,parseInt($('tiPrecioTodos').value,10)||0)}; }
+  else delete _tiSel[x.name];
+  tiActualizarBoton();
+}
+function tiPrecio(i,v){
+  const x=_tiVista[i]; if(!x)return;
+  if(!_tiSel[x.name])_tiSel[x.name]={precio:0};
+  _tiSel[x.name].precio=Math.max(0,parseInt(v,10)||0);
+  const cb=$('tiList')&&$('tiList').querySelector('input[type="checkbox"][data-i="'+i+'"]');
+  if(cb)cb.checked=true;                       /* poner precio es marcarlo */
+  tiActualizarBoton();
+}
+function tiAplicarPrecio(){
+  const p=Math.max(0,parseInt($('tiPrecioTodos').value,10)||0);
+  if(!p){showToast('Escribe un precio','del');return;}
+  const marcados=Object.keys(_tiSel);
+  if(marcados.length)marcados.forEach(n=>{_tiSel[n].precio=p;});
+  else _tiVista.forEach(x=>{_tiSel[x.name]={precio:p};});   /* sin nada marcado: se marcan los visibles */
+  tiFiltrar();
+  showToast('Precio aplicado a '+Object.keys(_tiSel).length+' producto(s)','ok');
+}
+function tiActualizarBoton(){
+  const n=Object.keys(_tiSel).length, b=$('tiBtn');
+  if(!b)return;
+  b.textContent=n?('Agregar '+n+' producto'+(n===1?'':'s')):'Agregar';
+  b.disabled=!n; b.style.opacity=n?'':'0.5';
+}
+function guardarTraerInv(){
+  if(cRole!=='admin'){showToast('Solo el administrador puede modificar la Carta','del');return;}
+  const cat=($('tiCat').value||'').trim(), sub=($('tiSub').value||'').trim();
+  const nombres=Object.keys(_tiSel);
+  if(!nombres.length){showToast('Marca al menos un producto','del');return;}
+  if(!cat){showToast('Elige la categoría de la Carta','del');return;}
+  if(!sub||sub==='__new__'){showToast('Elige la subcategoría','del');return;}
+  const sinPrecio=nombres.filter(n=>!(_tiSel[n].precio>0));
+  if(sinPrecio.length){
+    showToast('Ponle precio a: '+sinPrecio.slice(0,3).join(', ')+(sinPrecio.length>3?' y '+(sinPrecio.length-3)+' más':''),'del');
+    return;
+  }
+  if(!confirm('Se agregarán '+nombres.length+' producto(s) a la Carta, en «'+cat+' › '+sub+'».\n\nQuedan activos y se pueden editar o eliminar después.\n\n¿Confirmar?'))return;
+  if(!menuData[cat])menuData[cat]={};
+  if(!menuData[cat][sub])menuData[cat][sub]=[];
+  let n=0;
+  nombres.forEach(name=>{
+    if(_menuLoc(name))return;                                   /* ya está en la Carta: no se duplica */
+    const inv=inventoryItems.find(x=>x&&x.name===name);
+    const precio=Math.max(0,parseInt(_tiSel[name].precio,10)||0);
+    /* Versión propia: si alguna vez se borró un producto con este nombre, ESTE sí se conserva. */
+    const prod={name:name,price:precio,active:true,_pts:_nextTs()};
+    if(inv&&inv.area)prod.area=inv.area;
+    menuData[cat][sub].push(prod);
+    recipes[name]={cat:cat,price:precio,ingredients:[]};
+    _setInvCat(name,sub);                                       /* el ítem del Inventario queda en la misma subcategoría */
+    _cartaUpsertItem(cat,sub,prod);
+    n++;
+  });
+  _resetMenuSig();
+  broadcastState();
+  closeMod('traerInvModal');
+  aCartaCat=cat; renderCarta(); if(typeof renderInv==='function')renderInv();
+  showToast(n+' producto(s) agregados a la Carta ✓','ok');
+}
 /* ── INVENTORY — seguimiento de cambios para update selectivo ── */
 let _invSnapshot={};   /* nombre→stock al momento de cargar la vista */
 let _invDirty=new Set(); /* nombres de ítems modificados desde el snapshot */
@@ -10159,7 +10342,15 @@ function renderInv(){
      Si no hay configuración, por defecto muestra las categorías presentes en el inventario. */
   /* Botones de Inventario: lista propia y configurable. Por defecto empieza con pocas
      (solo "Todos") y el admin elige cuáles ver con el botón de ajustes. */
-  const _invBtnList=(Array.isArray(invButtons))?invButtons.filter(c=>_catScope(c).inv):[];
+  /* Botones de Inventario: se muestran los configurados que REALMENTE tienen ítems.
+     Un botón de una categoría vacía solo lleva a una pantalla en blanco (era el caso
+     de «Gaseosas»). Si ninguno de los configurados tiene ítems, se muestran las
+     categorías que sí los tienen, para no dejar la pantalla sin botones útiles.
+     No se toca la configuración guardada del administrador. */
+  const _invConItems=new Set(inventoryItems.map(x=>x&&x.cat).filter(Boolean));
+  let _invBtnList=(Array.isArray(invButtons))?invButtons.filter(c=>_catScope(c).inv&&_invConItems.has(c)):[];
+  if(Array.isArray(invButtons)&&invButtons.length&&!_invBtnList.length)
+    _invBtnList=[..._invConItems].filter(c=>_catScope(c).inv).sort((a,b)=>a.localeCompare(b,'es')).slice(0,12);
   const pillsEl=$('invCatPills');
   if(pillsEl)pillsEl.innerHTML=`<button class="cp2 ${_invCat===''?'active':''}" onclick="_invCat='';renderInv()">Todos</button>`
     +_invBtnList.map(c=>`<button class="cp2 ${c===_invCat?'active':''}" onclick="_invCat='${c.replace(/'/g,String.fromCharCode(39))}';renderInv()">${c}</button>`).join('')
@@ -11627,7 +11818,7 @@ function applyRemoteState(data,force){
       for(const cat in menuData)for(const sub in menuData[cat]){menuData[cat][sub]=menuData[cat][sub].filter(x=>!(x&&apply[x.name]));}
       for(const name in apply){const {cat,sub,it}=apply[name];if(!menuData[cat])menuData[cat]={};if(!menuData[cat][sub])menuData[cat][sub]=[];menuData[cat][sub].push(it);}
       /* Limpiar subcategorías/categorías vacías */
-      for(const cat in menuData){for(const sub in menuData[cat])if(!menuData[cat][sub].length)delete menuData[cat][sub];if(!Object.keys(menuData[cat]).length)delete menuData[cat];}
+      for(const cat in menuData){for(const sub in menuData[cat])if(!menuData[cat][sub].length)delete menuData[cat][sub];if(!Object.keys(menuData[cat]).length&&!_catPropia(cat))delete menuData[cat];}
       _migrateMenu(); /* normaliza nombres/estructura aunque el estado guarde versiones viejas */
     }
     _applyMenuTombs();  /* aplicar borrados (también si el estado entrante era antiguo) */
