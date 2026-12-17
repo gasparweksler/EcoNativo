@@ -10573,7 +10573,7 @@ function renderKitchen(){
           <div class="ob ob-${o.status}" style="margin-top:2px">${statusLabels[o.status]||o.status}</div>
         </div>
       </div>
-      ${(o.remoto&&(o.clientName||o.remNota))?`<div style="margin:0 0 7px;padding:7px 9px;background:var(--cr);border:1px solid var(--inf);border-radius:8px;font-size:14px;color:var(--tm)"><i class="ti ti-device-mobile" style="font-size:14px;color:var(--inf)"></i> <strong>A distancia${o.remNum?(' #'+_esc(o.remNum)):''}</strong>${o.clientName?(' · '+_esc(o.clientName)):''}${o.remNota?`<div style="margin-top:4px;color:var(--wn);font-weight:700"><i class="ti ti-alert-triangle" style="font-size:13px"></i> ${_esc(o.remNota)}</div>`:''}</div>`:''}
+      ${(o.remoto&&(o.clientName||o.remNota||o.remFecha||o.remHora))?`<div style="margin:0 0 7px;padding:7px 9px;background:var(--cr);border:1px solid var(--inf);border-radius:8px;font-size:14px;color:var(--tm)"><i class="ti ti-device-mobile" style="font-size:14px;color:var(--inf)"></i> <strong>A distancia${o.remNum?(' #'+_esc(o.remNum)):''}</strong>${o.clientName?(' · '+_esc(o.clientName)):''}${(o.remFecha||o.remHora)?`<div style="margin-top:3px;font-size:13px;color:var(--bm);font-weight:700"><i class="ti ti-calendar-event" style="font-size:13px"></i> Retiro: ${_esc(_remCuandoTxt(o))}</div>`:''}${o.remNota?`<div style="margin-top:4px;color:var(--wn);font-weight:700"><i class="ti ti-alert-triangle" style="font-size:13px"></i> ${_esc(o.remNota)}</div>`:''}</div>`:''}
       <div class="ki">${_kVisibleItems(o).map(item=>`<div class="ki-row" style="background:${_kItemBg(item.kstate)};border-radius:8px;padding:7px 8px;margin-bottom:6px;flex-wrap:wrap;align-items:center">
         ${o.status!=='canceled'?`<div class="kck ${item.kdone?'done':''}" onclick="tkI('${o.id}','${item.uid}')">${item.kdone?'<i class="ti ti-check" style="font-size:17px" aria-hidden="true"></i>':''}</div>`:`<div style="width:30px;flex-shrink:0;text-align:center;color:var(--er)"><i class="ti ti-x" style="font-size:18px" aria-hidden="true"></i></div>`}
         <div class="kn ${item.kdone?'done':''}">${item.qty>1?item.qty+'× ':''}${item.name}${item.detail?`<div style="font-size:13px;color:var(--ts)">${item.detail}</div>`:''}${(item.note&&item.noteKitchen!==false)?`<div class="ki-note" style="background:var(--wn);color:#fff;border-radius:6px;padding:3px 8px;margin-top:4px;font-weight:700;display:inline-flex;align-items:center;gap:4px"><i class="ti ti-alert-triangle" style="font-size:12px;vertical-align:-1px" aria-hidden="true"></i> ${item.note}</div>`:''}</div>
@@ -11206,6 +11206,8 @@ function _mergeOrder(lo,ro){
   /* «Enviado a cocina» es irreversible: si CUALQUIER equipo ya lo envió, queda
      enviado aunque otro traiga una copia vieja (igual que kdisp a nivel producto). */
   if(lo.remCocina||ro.remCocina){ m.remCocina=true; m.remCocinaTs=Math.max(lo.remCocinaTs||0,ro.remCocinaTs||0)||Date.now(); m.remCocinaPor=lo.remCocinaPor||ro.remCocinaPor||''; }
+  /* «Listo para retirar» tampoco retrocede: el cliente ya lo vio y pudo venir. */
+  if(lo.remListo||ro.remListo){ m.remListo=true; m.remListoTs=Math.max(lo.remListoTs||0,ro.remListoTs||0)||Date.now(); m.remListoPor=lo.remListoPor||ro.remListoPor||''; }
   m._kv=2;
   /* Pagos por división: UNIÓN por referencia — un pago registrado en un equipo jamás se pierde
      ni se duplica, aunque dos personas paguen a la vez en dispositivos distintos. */
@@ -11369,7 +11371,7 @@ async function _syncHistory(){
 /* Versión de NIVEL PEDIDO (_mts) y de NIVEL PRODUCTO (_its), por separado: un cambio de Cocina
    en un producto y un producto nuevo agregado por el garzón son cambios independientes. */
 let _ordSig={}, _itemSig={};
-function _ordSigOf(o){ try{ return JSON.stringify([o.status,o.tableId,o.type,o.waiter,o.tip,o.discount,o.discountInfo,o.haber,o.splitDisc,o.pago,o.clientName,o.clientId,o.kitchenHidden,o.kitchenStartTime,o.stockDescontado,o.closedAt,o.remCocina,_splitPays(o).map(p=>p&&p.ref).sort()]); }catch(e){ return 'x'+Math.random(); } }
+function _ordSigOf(o){ try{ return JSON.stringify([o.status,o.tableId,o.type,o.waiter,o.tip,o.discount,o.discountInfo,o.haber,o.splitDisc,o.pago,o.clientName,o.clientId,o.kitchenHidden,o.kitchenStartTime,o.stockDescontado,o.closedAt,o.remCocina,o.remListo,_splitPays(o).map(p=>p&&p.ref).sort()]); }catch(e){ return 'x'+Math.random(); } }
 function _itemSigOf(it){ try{ return JSON.stringify([it.name,it.qty,it.price,it.detail,it.note,it.noteKitchen,it.kstate,it.kStart,it.kEnd,it.kdone,it.kdisp,it.cred?1:0]); }catch(e){ return 'x'+Math.random(); } }
 function _stampOrders(){
   const ids={}, iks={};
@@ -12552,6 +12554,8 @@ function _remIngestar(key,p){
     waiter:'',clientId:null,clientName:String((p&&p.nombre)||'').trim().slice(0,40),
     clientPhone:_telNorm((p&&p.fono)||''),
     remNota:String((p&&p.nota)||'').trim().slice(0,200),
+    remFecha:String((p&&p.fecha)||'').trim().slice(0,12),
+    remHora:String((p&&p.hora)||'').trim().slice(0,8),
     time:(+p.ts||Date.now()),status:'pending',tip:0,pago:'efectivo',
     items:items,stockDescontado:false,_kv:2,rmItems:{}
   };
@@ -12653,6 +12657,10 @@ function renderRemOrders(){
           ${tel?`<a href="tel:+${_esc(_telIntl(tel)||tel)}" style="font-size:12.5px;font-weight:700;color:var(--tm);text-decoration:none;letter-spacing:.3px">${_esc(_telFmt(tel))}</a>`:'<span style="font-size:12px;color:var(--tl)">Sin teléfono</span>'}
           ${tel?`<button onclick="enviarDatosPago('${o.id}')" title="Abre WhatsApp con los datos de transferencia, el detalle del pedido y el total ya escritos" style="padding:5px 10px;background:#25D366;color:#fff;border:none;border-radius:20px;font-size:11px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:5px"><i class="ti ti-brand-whatsapp" style="font-size:13px"></i> Enviar datos de pago</button>`:''}
         </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px">
+          <i class="ti ti-calendar-event" style="font-size:13px;color:var(--bm)"></i>
+          <span style="font-size:11.5px;color:var(--tm)">Retiro: ${_remCuandoHTML(o)}</span>
+        </div>
       </div>
       <div style="margin-top:5px;border-top:1px dashed var(--br);padding-top:5px">
         ${(o.items||[]).map(it=>`<div style="font-size:11px;color:var(--ts);padding:2px 0">
@@ -12670,12 +12678,113 @@ function renderRemOrders(){
         ? `<div style="margin-top:8px;padding:7px 9px;background:var(--cr);border:1px solid var(--ok);border-radius:var(--r);font-size:11px;color:var(--ok);font-weight:700;display:flex;align-items:center;gap:6px"><i class="ti ti-chef-hat" style="font-size:14px"></i> En cocina${o.remCocinaTs?` · enviado hace ${elapsed(o.remCocinaTs)}`:''}</div>`
         : `<button onclick="enviarRemotoACocina('${o.id}')" title="Decide tú el momento: el pedido no llega a cocina hasta que toques este botón" style="width:100%;margin-top:8px;padding:9px;background:var(--bm);color:#fff;border:none;border-radius:var(--r);font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px"><i class="ti ti-chef-hat" style="font-size:14px"></i> Enviar a cocina</button>`
       ):(o.remCocina?`<div style="margin-top:8px;font-size:10.5px;color:var(--ok);font-weight:700"><i class="ti ti-chef-hat" style="font-size:12px"></i> En cocina</div>`:`<div style="margin-top:8px;font-size:10.5px;color:var(--tl)"><i class="ti ti-clock" style="font-size:12px"></i> En espera · el administrador lo envía a cocina</div>`)}
+      <div style="display:flex;gap:6px;margin-top:7px;flex-wrap:wrap">
+        ${o.remListo
+          ? `<div style="flex:1;min-width:120px;padding:8px;background:var(--cr);border:1px solid var(--ok);border-radius:var(--r);font-size:11px;color:var(--ok);font-weight:700;text-align:center"><i class="ti ti-package" style="font-size:13px"></i> Listo para retirar${o.remListoTs?` · hace ${elapsed(o.remListoTs)}`:''}</div>`
+          : (cRole==='admin'
+            ? `<button onclick="marcarListoRetiro('${o.id}')" title="El cliente verá «Listo para retirar» al consultar su número de pedido" style="flex:1;min-width:120px;padding:9px;background:transparent;color:var(--ok);border:1.5px solid var(--ok);border-radius:var(--r);font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:5px"><i class="ti ti-package" style="font-size:13px"></i> Listo para retirar</button>`
+            : `<div style="flex:1;min-width:120px;font-size:10.5px;color:var(--tl);text-align:center;padding:8px 0">El administrador avisa cuando está listo</div>`)}
+        ${tel?`<button onclick="avisarListo('${o.id}')" title="Abre WhatsApp con el aviso ya escrito: «tu pedido ya está listo para retirar»" style="flex:1;min-width:120px;padding:9px;background:#25D366;color:#fff;border:none;border-radius:var(--r);font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:5px"><i class="ti ti-brand-whatsapp" style="font-size:14px"></i> Avisar que está listo</button>`:''}
+      </div>
       <div style="display:flex;gap:6px;margin-top:7px">
         <button onclick="cobrarRemoto('${o.id}')" style="flex:2;padding:9px;background:var(--ok);color:#fff;border:none;border-radius:var(--r);font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:5px"><i class="ti ti-receipt" style="font-size:13px"></i> Cobrar</button>
         <button onclick="eliminarRemoto('${o.id}')" title="Eliminar sin cobrar" style="padding:9px 11px;background:transparent;color:var(--er);border:1.5px solid var(--er);border-radius:var(--r);font-size:12px;font-weight:700;cursor:pointer"><i class="ti ti-trash" style="font-size:13px"></i></button>
       </div>
     </div>`;
   }).join('')+'</div>';
+}
+/* ════════ FECHA Y HORARIO DE RETIRO ════════
+   Los dos son opcionales y viajan en el pedido del cliente:
+     fecha = '' | 'hoy' | 'AAAA-MM-DD'      hora = '' | 'pronto' | 'HH:MM'
+   Si el cliente no eligió, se dice expresamente que no lo indicó: así el
+   administrador nunca tiene que adivinar si es un pedido para ahora. */
+function _remFechaTxt(v){
+  const x=String(v||'').trim();
+  if(!x)return '';
+  if(x==='hoy')return 'hoy';
+  const p=x.split('-'); if(p.length!==3)return x;
+  const d=new Date(+p[0],+p[1]-1,+p[2]); if(isNaN(d.getTime()))return x;
+  const hoy=new Date(); hoy.setHours(0,0,0,0);
+  const dif=Math.round((d-hoy)/86400000);
+  if(dif===0)return 'hoy';
+  if(dif===1)return 'mañana';
+  const dias=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+  const mes=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  return dias[d.getDay()]+' '+d.getDate()+' de '+mes[d.getMonth()];
+}
+function _remHoraTxt(v){
+  const x=String(v||'').trim();
+  if(!x)return '';
+  return x==='pronto'?'lo antes posible':x;
+}
+/* Texto corto para una línea: «hoy · 13:30», «sin fecha indicada · …» */
+function _remCuandoTxt(o){
+  const f=_remFechaTxt(o&&o.remFecha), h=_remHoraTxt(o&&o.remHora);
+  return (f||'sin fecha indicada')+' · '+(h||'sin horario indicado');
+}
+function _remCuandoHTML(o){
+  const f=_remFechaTxt(o&&o.remFecha), h=_remHoraTxt(o&&o.remHora);
+  const pinta=(v,vacio)=>v?('<strong>'+_esc(v)+'</strong>'):('<span style="color:var(--tl)">'+vacio+'</span>');
+  return pinta(f,'sin fecha indicada')+' <span style="color:var(--tl)">·</span> '+pinta(h,'sin horario indicado');
+}
+
+/* ════════ «AVISAR QUE ESTÁ LISTO» POR WHATSAPP ════════
+   Abre WhatsApp con el aviso YA ESCRITO en la conversación del cliente. El
+   envío lo hace la persona: nunca se manda solo. Los acentos y signos se
+   escriben por punto de código, igual que el resto de los mensajes. */
+function _waMsgListo(o){
+  const e=String.fromCodePoint;
+  const nombre=String((o&&o.clientName)||'').trim();
+  const num=String((o&&o.remNum)||'').trim();
+  return e(0xA1)+'Hola'+(nombre?(', '+nombre):'')+'! Te avisamos que tu pedido'
+    +(num?(' N.'+e(0xBA)+' '+num):'')+' de Caf'+e(0xE9)+' EcoNativo ya se encuentra listo'
+    +' para retirar. '+e(0xA1)+'Te esperamos!';
+}
+function avisarListo(id){
+  const o=getOrder(id);
+  if(!o||!o.remoto){showToast('Ese pedido a distancia ya no está disponible','del');return;}
+  const tel=_telIntl(o.clientPhone);
+  if(!tel){showToast('Ese pedido no tiene un celular registrado','del');return;}
+  const url='https://wa.me/'+tel+'?text='+encodeURIComponent(_waMsgListo(o));
+  const w=window.open(url,'_blank','noopener');
+  if(!w){showToast('Permite las ventanas emergentes para abrir WhatsApp','del');return;}
+  showToast('WhatsApp abierto con el aviso listo · solo toca Enviar','ok');
+}
+
+/* ════════ «LISTO PARA RETIRAR» (solo administrador) ════════
+   Escribe el estado en la MISMA fila del pedido del cliente, que es la única
+   que su teléfono puede leer. La consulta pública pide solo el campo del
+   estado, así que el nombre, el teléfono y el detalle nunca salen de la base.
+   Es independiente del aviso por WhatsApp: son dos mecanismos que se
+   complementan. */
+async function _remPublicarEstado(o,estado){
+  try{
+    if(!_sb){await initSupabase();}
+    if(!_sb||!o||!o.remKey)return false;
+    const {data,error}=await _sb.from('econativo_state').select('payload').eq('key',o.remKey).maybeSingle();
+    if(error)throw error;
+    if(!data||!data.payload)return false;                 /* la fila ya no está: nada que publicar */
+    const base=data.payload;
+    const {error:e2}=await _sb.from('econativo_state')
+      .update({payload:Object.assign({},base,{estado:estado,listoTs:Date.now(),listoPor:_deviceId}),
+               updated_at:new Date().toISOString()})
+      .eq('key',o.remKey);
+    if(e2)throw e2;
+    return true;
+  }catch(e){ console.warn('[Pedido a distancia] no se pudo publicar el estado:',e&&e.message); return false; }
+}
+async function marcarListoRetiro(id){
+  if(cRole!=='admin'){showToast('Solo el administrador puede marcar un pedido como listo','del');return;}
+  const o=getOrder(id);
+  if(!o||!o.remoto){showToast('Ese pedido a distancia ya no está disponible','del');return;}
+  if(o.remListo){showToast('Ese pedido ya está marcado como listo','del');renderRemOrders();return;}
+  if(!(o.items||[]).length){showToast('El pedido no tiene productos','del');return;}
+  _normOrder(o);
+  o.remListo=true; o.remListoTs=Date.now(); o.remListoPor=cUser;
+  showToast('Listo para retirar ✓ · el cliente ya puede verlo','ok');
+  renderTables(); broadcastState();
+  const ok=await _remPublicarEstado(o,'listo');
+  if(!ok)showToast('Quedó marcado en la app, pero el cliente no lo verá hasta que vuelva la conexión','del');
 }
 /* COBRO: abre EL MISMO módulo de cobro de las mesas. No se crea ninguna mesa
    falsa ni se asigna a una existente: el pedido sigue con tableId = null. */
