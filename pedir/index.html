@@ -50,7 +50,9 @@
   .sheet h2{margin:0 0 10px;font-size:18px}
   .ln{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;padding:5px 0;border-bottom:1px dashed var(--br)}
   label{display:block;font-size:12px;font-weight:600;color:var(--ts);margin:12px 0 4px}
-  input,textarea{width:100%;padding:12px;border:1px solid var(--br);border-radius:var(--r);font-size:15px;
+  /* 16px como mínimo en todo lo que se escribe: por debajo de eso, Safari en
+     iPhone hace zoom solo al tocar el campo y descoloca la pantalla. */
+  input,textarea,select{width:100%;padding:12px;border:1px solid var(--br);border-radius:var(--r);font-size:16px;
     font-family:inherit;background:var(--wh);color:var(--tm)}
   textarea{resize:vertical;min-height:62px}
   .it .badge{font-size:11px;font-weight:700;color:var(--ok);margin-top:3px}
@@ -76,7 +78,21 @@
   .lin .ctl .del{margin-left:auto;border:none;background:none;color:var(--er);font-size:12px;width:auto;height:auto;cursor:pointer;text-decoration:underline}
   .tel{display:flex;align-items:stretch}
   .tel .pre{display:flex;align-items:center;padding:0 12px;background:var(--cr2);border:1px solid var(--br);border-right:none;
-    border-radius:var(--r) 0 0 var(--r);font-size:15px;font-weight:700;color:var(--ts)}
+    border-radius:var(--r) 0 0 var(--r);font-size:16px;font-weight:700;color:var(--ts)}
+  /* Selector de día y de hora: el campo nativo de iPhone se ve como un recuadro
+     en blanco, así que se tapa con una fila que SÍ se entiende (icono + texto) y
+     el campo real queda transparente encima para que al tocar abra el calendario
+     o el reloj del teléfono. */
+  .pick{position:relative;display:flex;align-items:center;gap:10px;margin-top:8px;padding:13px 12px;
+    border:1.5px solid var(--bm);border-radius:var(--r);background:var(--wh);cursor:pointer}
+  .pick .ic{display:flex;color:var(--bm);flex-shrink:0}
+  .pick .tx{font-size:16px;color:var(--tm);font-weight:700}
+  .pick .tx.vacio{color:var(--tl);font-weight:400}
+  .pick .fl{margin-left:auto;font-size:12px;color:var(--bm);font-weight:700}
+  /* Se estira 2px más allá del borde para que TODA la fila, bordes incluidos,
+     abra el calendario o el reloj al tocarla. */
+  .pick input{position:absolute;top:-2px;left:-2px;right:-2px;bottom:-2px;width:auto;height:auto;opacity:0;
+    border:none;padding:0;margin:0;background:transparent;cursor:pointer;font-size:16px}
   .tel input{border-radius:0 var(--r) var(--r) 0;letter-spacing:1.5px}
   .hint{font-size:11.5px;color:var(--tl);margin-top:5px;line-height:1.35}
   .hint.bad{color:var(--er);font-weight:600}
@@ -138,13 +154,23 @@
       <button type="button" class="chip" id="fHoy" onclick="setFecha('hoy')">Lo quiero para hoy</button>
       <button type="button" class="chip" id="fOtra" onclick="setFecha('otra')">Elegir otra fecha</button>
     </div>
-    <input type="date" id="fecha" style="display:none;margin-top:7px" onchange="cambioFecha()">
+    <div class="pick" id="fechaBox" style="display:none">
+      <span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg></span>
+      <span class="tx vacio" id="fechaTx">Toca para elegir el día</span>
+      <span class="fl">Calendario</span>
+      <input type="date" id="fecha" onchange="cambioFecha()" onclick="try{this.showPicker&&this.showPicker()}catch(e){}">
+    </div>
     <label>¿En qué horario quieres retirar tu pedido? <span class="opc">— opcional</span></label>
     <div class="chips">
       <button type="button" class="chip" id="hPronto" onclick="setHora('pronto')">Lo antes posible</button>
       <button type="button" class="chip" id="hOtra" onclick="setHora('otra')">Elegir una hora</button>
     </div>
-    <input type="time" id="hora" style="display:none;margin-top:7px" onchange="cambioHora()">
+    <div class="pick" id="horaBox" style="display:none">
+      <span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+      <span class="tx vacio" id="horaTx">Toca para elegir la hora</span>
+      <span class="fl">Reloj</span>
+      <input type="time" id="hora" onchange="cambioHora()" onclick="try{this.showPicker&&this.showPicker()}catch(e){}">
+    </div>
     <label for="nota">¿Algo que debamos saber? (opcional)</label>
     <textarea id="nota" maxlength="200" placeholder="Ej: sin azúcar, para llevar"></textarea>
     <div style="display:flex;gap:9px;margin-top:16px">
@@ -433,35 +459,48 @@ function _marcaHora(){
   $('hPronto').classList.toggle('sel',selHora==='pronto');
   $('hOtra').classList.toggle('sel',!!selHora&&selHora!=='pronto');
 }
+/* Texto visible del selector: mientras no se elija nada muestra la invitación. */
+function _pintaFecha(){
+  const t=$('fechaTx'); if(!t)return;
+  const hay=!!selFecha&&selFecha!=='hoy';
+  t.textContent=hay?_fechaBonita(selFecha):'Toca para elegir el día';
+  t.classList.toggle('vacio',!hay);
+}
+function _pintaHora(){
+  const t=$('horaTx'); if(!t)return;
+  const hay=!!selHora&&selHora!=='pronto';
+  t.textContent=hay?selHora+' h':'Toca para elegir la hora';
+  t.classList.toggle('vacio',!hay);
+}
 function setFecha(q){
-  const inp=$('fecha');
+  const inp=$('fecha'), box=$('fechaBox');
   if(q==='hoy'){
     /* Tocar de nuevo el mismo botón lo desmarca: la opción sigue siendo opcional. */
     selFecha=(selFecha==='hoy')?'':'hoy';
-    inp.style.display='none'; inp.value='';
+    box.style.display='none'; inp.value='';
   }else{
-    if(selFecha&&selFecha!=='hoy'){ selFecha=''; inp.value=''; inp.style.display='none'; }
-    else{ inp.min=hoyISO(); inp.style.display='block'; try{ if(inp.showPicker)inp.showPicker(); }catch(e){} }
+    if(selFecha&&selFecha!=='hoy'){ selFecha=''; inp.value=''; box.style.display='none'; }
+    else{ inp.min=hoyISO(); box.style.display='flex'; try{ if(inp.showPicker)inp.showPicker(); }catch(e){} }
   }
-  _marcaFecha();
+  _pintaFecha(); _marcaFecha();
 }
 function cambioFecha(){
   const v=$('fecha').value;
-  if(v&&v<hoyISO()){ toast('Esa fecha ya pasó: elige hoy o un día posterior'); $('fecha').value=''; selFecha=''; _marcaFecha(); return; }
-  selFecha=v||''; _marcaFecha();
+  if(v&&v<hoyISO()){ toast('Esa fecha ya pasó: elige hoy o un día posterior'); $('fecha').value=''; selFecha=''; _pintaFecha(); _marcaFecha(); return; }
+  selFecha=v||''; _pintaFecha(); _marcaFecha();
 }
 function setHora(q){
-  const inp=$('hora');
+  const inp=$('hora'), box=$('horaBox');
   if(q==='pronto'){
     selHora=(selHora==='pronto')?'':'pronto';
-    inp.style.display='none'; inp.value='';
+    box.style.display='none'; inp.value='';
   }else{
-    if(selHora&&selHora!=='pronto'){ selHora=''; inp.value=''; inp.style.display='none'; }
-    else{ inp.style.display='block'; try{ if(inp.showPicker)inp.showPicker(); }catch(e){} }
+    if(selHora&&selHora!=='pronto'){ selHora=''; inp.value=''; box.style.display='none'; }
+    else{ box.style.display='flex'; try{ if(inp.showPicker)inp.showPicker(); }catch(e){} }
   }
-  _marcaHora();
+  _pintaHora(); _marcaHora();
 }
-function cambioHora(){ selHora=$('hora').value||''; _marcaHora(); }
+function cambioHora(){ selHora=$('hora').value||''; _pintaHora(); _marcaHora(); }
 /* ¿La hora elegida ya pasó? Solo importa cuando el retiro es HOY. */
 function _horaYaPaso(){
   if(!selHora||selHora==='pronto')return false;
@@ -499,9 +538,13 @@ function cerrarTrack(){ $('track').classList.remove('open'); }
 $('track').addEventListener('click',e=>{ if(e.target===$('track'))cerrarTrack(); });
 $('tCod').addEventListener('keydown',e=>{ if(e.key==='Enter')consultarPedido(); });
 
+/* «Pedido recibido» es automático al enviarlo. «Pedido aceptado» aparece SOLO
+   cuando el administrador toca «Aceptar pedido»: que el local lo haya descargado
+   (estado «tomado») todavía no es una confirmación. */
 const _TRK={
-  nuevo:{t:'Pedido recibido',d:'Lo registramos correctamente. En un momento lo confirmamos.',c:'var(--wn)',n:1},
-  tomado:{t:'Pedido aceptado',d:'El local confirmó tu pedido y lo está atendiendo.',c:'var(--bm)',n:2},
+  nuevo:{t:'Pedido recibido',d:'Lo registramos correctamente. En un momento el local lo confirma.',c:'var(--wn)',n:1},
+  tomado:{t:'Pedido recibido',d:'Lo registramos correctamente. En un momento el local lo confirma.',c:'var(--wn)',n:1},
+  aceptado:{t:'Pedido aceptado',d:'El local confirmó tu pedido y lo está preparando.',c:'var(--bm)',n:2},
   listo:{t:'Listo para retirar',d:'¡Tu pedido ya está preparado! Puedes venir a buscarlo.',c:'var(--ok)',n:3}
 };
 function _trkPintar(est){
@@ -657,8 +700,8 @@ function vigilar(clave){
       if(st==='listo'){
         clearInterval(iv);
         if(e){e.style.color='var(--ok)';e.textContent='¡Listo para retirar! Te esperamos 🎉';}
-      }else if(st&&st!=='nuevo'){
-        if(e&&e.dataset.st!=='tomado'){e.dataset.st='tomado';e.style.color='var(--bm)';e.textContent='Pedido aceptado por el local ✓';}
+      }else if(st==='aceptado'){
+        if(e&&e.dataset.st!=='aceptado'){e.dataset.st='aceptado';e.style.color='var(--bm)';e.textContent='Pedido aceptado por el local ✓';}
       }
     }catch(e){}
   },15000);
