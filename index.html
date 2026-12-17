@@ -11399,6 +11399,8 @@ function _mergeOrder(lo,ro){
   if(lo.remCocina||ro.remCocina){ m.remCocina=true; m.remCocinaTs=Math.max(lo.remCocinaTs||0,ro.remCocinaTs||0)||Date.now(); m.remCocinaPor=lo.remCocinaPor||ro.remCocinaPor||''; }
   /* «Listo para retirar» tampoco retrocede: el cliente ya lo vio y pudo venir. */
   if(lo.remListo||ro.remListo){ m.remListo=true; m.remListoTs=Math.max(lo.remListoTs||0,ro.remListoTs||0)||Date.now(); m.remListoPor=lo.remListoPor||ro.remListoPor||''; }
+  /* «Aceptado» tampoco retrocede: el cliente ya lo vio. */
+  if(lo.remAceptado||ro.remAceptado){ m.remAceptado=true; m.remAceptadoTs=Math.max(lo.remAceptadoTs||0,ro.remAceptadoTs||0)||Date.now(); m.remAceptadoPor=lo.remAceptadoPor||ro.remAceptadoPor||''; }
   m._kv=2;
   /* Pagos por división: UNIÓN por referencia — un pago registrado en un equipo jamás se pierde
      ni se duplica, aunque dos personas paguen a la vez en dispositivos distintos. */
@@ -11562,7 +11564,7 @@ async function _syncHistory(){
 /* Versión de NIVEL PEDIDO (_mts) y de NIVEL PRODUCTO (_its), por separado: un cambio de Cocina
    en un producto y un producto nuevo agregado por el garzón son cambios independientes. */
 let _ordSig={}, _itemSig={};
-function _ordSigOf(o){ try{ return JSON.stringify([o.status,o.tableId,o.type,o.waiter,o.tip,o.discount,o.discountInfo,o.haber,o.splitDisc,o.pago,o.clientName,o.clientId,o.kitchenHidden,o.kitchenStartTime,o.stockDescontado,o.closedAt,o.remCocina,o.remListo,_splitPays(o).map(p=>p&&p.ref).sort()]); }catch(e){ return 'x'+Math.random(); } }
+function _ordSigOf(o){ try{ return JSON.stringify([o.status,o.tableId,o.type,o.waiter,o.tip,o.discount,o.discountInfo,o.haber,o.splitDisc,o.pago,o.clientName,o.clientId,o.kitchenHidden,o.kitchenStartTime,o.stockDescontado,o.closedAt,o.remCocina,o.remListo,o.remAceptado,_splitPays(o).map(p=>p&&p.ref).sort()]); }catch(e){ return 'x'+Math.random(); } }
 function _itemSigOf(it){ try{ return JSON.stringify([it.name,it.qty,it.price,it.detail,it.note,it.noteKitchen,it.kstate,it.kStart,it.kEnd,it.kdone,it.kdisp,it.cred?1:0]); }catch(e){ return 'x'+Math.random(); } }
 function _stampOrders(){
   const ids={}, iks={};
@@ -12763,7 +12765,7 @@ async function _remMarcarTomado(r){
     const base=r.payload||{};
     await _sb.from('econativo_state')
       .update({payload:Object.assign({},base,{estado:'tomado',tomadoTs:Date.now(),tomadoPor:_deviceId}),updated_at:new Date().toISOString()})
-      .eq('key',r.key);
+      .eq('key',r.key).eq('payload->>estado','nuevo');   /* si ya avanzó (aceptado/listo), no se pisa */
   }catch(e){}
 }
 let _remPollBusy=false,_remTick=0;
@@ -12865,6 +12867,12 @@ function renderRemOrders(){
       ${o.remNota?`<div style="font-size:10.5px;color:var(--wn);margin-top:4px;font-style:italic"><i class="ti ti-message" style="font-size:10px"></i> ${_esc(o.remNota)}</div>`:''}
       ${revisar?`<div style="font-size:10.5px;color:var(--er);margin-top:4px;font-weight:700"><i class="ti ti-alert-triangle" style="font-size:11px"></i> Hay un producto que ya no está en el menú en línea: revisa su precio antes de cobrar.</div>`:''}
       <div style="font-size:12.5px;color:var(--bm);font-weight:800;margin-top:5px">Total: ${fmt(total)}</div>
+      ${o.remAceptado
+        ? `<div style="margin-top:8px;font-size:10.5px;color:var(--inf);font-weight:700"><i class="ti ti-circle-check" style="font-size:12px"></i> Pedido aceptado${o.remAceptadoTs?` · hace ${elapsed(o.remAceptadoTs)}`:''} · el cliente ya lo ve</div>`
+        : (o.remListo ? ''
+          : (cRole==='admin'
+            ? `<button onclick="aceptarRemoto('${o.id}')" title="Confirma el pedido al cliente: al rastrear su número verá «Pedido aceptado»" style="width:100%;margin-top:8px;padding:9px;background:var(--inf);color:#fff;border:none;border-radius:var(--r);font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px"><i class="ti ti-circle-check" style="font-size:14px"></i> Aceptar pedido</button>`
+            : `<div style="margin-top:8px;font-size:10.5px;color:var(--tl)"><i class="ti ti-clock" style="font-size:12px"></i> En espera · el administrador debe aceptarlo</div>`))}
       ${cRole==='admin'?(o.remCocina
         ? `<div style="margin-top:8px;padding:7px 9px;background:var(--cr);border:1px solid var(--ok);border-radius:var(--r);font-size:11px;color:var(--ok);font-weight:700;display:flex;align-items:center;gap:6px"><i class="ti ti-chef-hat" style="font-size:14px"></i> En cocina${o.remCocinaTs?` · enviado hace ${elapsed(o.remCocinaTs)}`:''}</div>`
         : `<button onclick="enviarRemotoACocina('${o.id}')" title="Decide tú el momento: el pedido no llega a cocina hasta que toques este botón" style="width:100%;margin-top:8px;padding:9px;background:var(--bm);color:#fff;border:none;border-radius:var(--r);font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px"><i class="ti ti-chef-hat" style="font-size:14px"></i> Enviar a cocina</button>`
@@ -12948,6 +12956,11 @@ function avisarListo(id){
    estado, así que el nombre, el teléfono y el detalle nunca salen de la base.
    Es independiente del aviso por WhatsApp: son dos mecanismos que se
    complementan. */
+/* El estado del pedido solo AVANZA. Así, si dos cosas ocurren casi a la vez
+   (por ejemplo el equipo marcando «tomado» justo cuando el administrador
+   acepta), el cliente nunca ve que su pedido retrocede. */
+const _REM_RANGO={nuevo:0,tomado:1,aceptado:2,listo:3};
+function _remRango(e){ const v=_REM_RANGO[String(e||'').trim()]; return v==null?0:v; }
 async function _remPublicarEstado(o,estado){
   try{
     if(!_sb){await initSupabase();}
@@ -12956,13 +12969,31 @@ async function _remPublicarEstado(o,estado){
     if(error)throw error;
     if(!data||!data.payload)return false;                 /* la fila ya no está: nada que publicar */
     const base=data.payload;
+    if(_remRango(estado)<=_remRango(base.estado))return true;   /* ya iba más adelante: no se toca */
     const {error:e2}=await _sb.from('econativo_state')
-      .update({payload:Object.assign({},base,{estado:estado,listoTs:Date.now(),listoPor:_deviceId}),
+      .update({payload:Object.assign({},base,{estado:estado,estadoTs:Date.now(),estadoPor:_deviceId}),
                updated_at:new Date().toISOString()})
       .eq('key',o.remKey);
     if(e2)throw e2;
     return true;
   }catch(e){ console.warn('[Pedido a distancia] no se pudo publicar el estado:',e&&e.message); return false; }
+}
+/* ════════ «ACEPTAR PEDIDO» (solo administrador) ════════
+   Es lo que el cliente ve como «Pedido aceptado» al rastrear su número. Que el
+   pedido haya llegado a la app NO es una confirmación: la confirmación es este
+   botón. Es independiente de enviarlo a cocina y de marcarlo listo. */
+async function aceptarRemoto(id){
+  if(cRole!=='admin'){showToast('Solo el administrador puede aceptar pedidos','del');return;}
+  const o=getOrder(id);
+  if(!o||!o.remoto){showToast('Ese pedido a distancia ya no está disponible','del');return;}
+  if(o.remAceptado){showToast('Ese pedido ya estaba aceptado','del');renderRemOrders();return;}
+  if(!(o.items||[]).length){showToast('El pedido no tiene productos','del');return;}
+  _normOrder(o);
+  o.remAceptado=true; o.remAceptadoTs=Date.now(); o.remAceptadoPor=cUser;
+  showToast('Pedido aceptado ✓ · el cliente ya puede verlo','ok');
+  renderTables(); broadcastState();
+  const ok=await _remPublicarEstado(o,'aceptado');
+  if(!ok)showToast('Quedó aceptado en la app, pero el cliente no lo verá hasta que vuelva la conexión','del');
 }
 async function marcarListoRetiro(id){
   if(cRole!=='admin'){showToast('Solo el administrador puede marcar un pedido como listo','del');return;}
@@ -13002,9 +13033,11 @@ function _waMsgDatosPago(o){
   const p=pagoDatos;
   const nombre=String((o&&o.clientName)||'').trim();
   const L=[];
-  L.push('Hola'+(nombre?(', '+nombre):'')+'. '+e(0x1F44B));
+  /* SIN EMOJIS: WhatsApp Web (el del computador) no los muestra en muchos casos
+     y el mensaje queda con cuadraditos. Solo texto y acentos. */
+  L.push('Hola'+(nombre?(', '+nombre):'')+'.');
   L.push('');
-  L.push(e(0xA1)+'Gracias por realizar tu pedido en EcoNativo! '+e(0x2615));
+  L.push(e(0xA1)+'Gracias por realizar tu pedido en EcoNativo!');
   L.push('');
   L.push('Te compartimos los datos para realizar el pago mediante transferencia bancaria:');
   L.push('');
@@ -13031,7 +13064,7 @@ function _waMsgDatosPago(o){
   L.push('Una vez realizada la transferencia, por favor env'+e(0xED)+'anos tu comprobante de dep'+e(0xF3)
     +'sito o transferencia por este mismo WhatsApp para confirmar tu pedido y comenzar a prepararlo.');
   L.push('');
-  L.push(e(0xA1)+'Muchas gracias por preferir EcoNativo! '+e(0x2764)+e(0xFE0F));
+  L.push(e(0xA1)+'Muchas gracias por preferir EcoNativo!');
   return L.join('\n');
 }
 function enviarDatosPago(id){
