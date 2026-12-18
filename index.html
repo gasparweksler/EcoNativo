@@ -12259,10 +12259,23 @@ function _menuProdPorNombre(nombre){
   return null;
 }
 let _coDedujo=false;
+/* Variedades VENDIBLES de un producto de la Carta, tal como las verá el cliente
+   en su teléfono. Las apagadas y las sin nombre no viajan. Si una variedad no
+   tiene precio propio, hereda el del producto principal. */
+function _coVarsDe(p){
+  if(!p||!p.isVariant||!Array.isArray(p.variants))return [];
+  return p.variants
+    .filter(v=>v&&v.active!==false&&String(v.name||'').trim())
+    .map(v=>({name:String(v.name).trim().slice(0,70),
+              price:Math.max(0,parseInt(v.price,10)||parseInt(p.price,10)||0)}))
+    .slice(0,40);
+}
 function _coTipoAuto(nombre){
   const p=_menuProdPorNombre(nombre); if(!p)return null;
   if(p.isPizza)return {tipo:'pizza'};
   if(p.isSandwich||p.pickIng)return {tipo:'ing',inc:_ingInc(p),extra:_ingExtraPrecio(p)};
+  const vs=_coVarsDe(p);
+  if(vs.length)return {tipo:'var',vars:vs};
   return null;
 }
 function _coNormalizar(c){
@@ -12286,17 +12299,31 @@ function _coNormalizar(c){
     ((cat.items)||[]).forEach(it=>{
       if(!it)return;
       const n=String(it.name||'').trim().slice(0,70); if(!n)return;
-      let tipo=(it.tipo==='pizza'||it.tipo==='ing')?it.tipo:'simple';
-      let inc=it.inc,extra=it.extra;
+      let tipo=(it.tipo==='pizza'||it.tipo==='ing'||it.tipo==='var')?it.tipo:'simple';
+      let inc=it.inc,extra=it.extra,vars=Array.isArray(it.vars)?it.vars:null;
       /* Guardado por una versión anterior (sin la marca) y sin una decisión a
          mano del administrador: se deduce de la Carta, con SUS reglas. */
       if(it.tipo==null&&!it.tipoFijo){
         const auto=_coTipoAuto(n);
-        if(auto){ tipo=auto.tipo; if(auto.tipo==='ing'){ inc=auto.inc; extra=auto.extra; } _coDedujo=true; }
+        if(auto){ tipo=auto.tipo; if(auto.tipo==='ing'){ inc=auto.inc; extra=auto.extra; } if(auto.tipo==='var')vars=auto.vars; _coDedujo=true; }
       }
+      /* Ya estaba publicado como producto simple, pero en la Carta le activaron
+         las VARIEDADES: pasa a ofrecerse con ellas sin tener que reimportarlo.
+         Si el administrador fijó el tipo a mano, manda su decisión. */
+      else if(tipo==='simple'&&!it.tipoFijo){
+        const a=_coTipoAuto(n);
+        if(a&&a.tipo==='var'){ tipo='var'; vars=a.vars; _coDedujo=true; }
+      }
+      /* Es de variedades pero no las trae (menú publicado antes): se leen de la Carta. */
+      if(tipo==='var'&&!(vars&&vars.length)){ const a=_coTipoAuto(n); if(a&&a.tipo==='var')vars=a.vars; }
       const ni={id:String(it.id||_coNuevoId()),name:n,price:Math.max(0,parseInt(it.price,10)||0),desc:String(it.desc||'').trim().slice(0,140),active:it.active!==false,tipo:tipo};
       if(it.tipoFijo)ni.tipoFijo=true;
       if(tipo==='ing'){ ni.inc=(inc!=null?Math.max(0,parseInt(inc,10)||0):2); ni.extra=(extra!=null?Math.max(0,parseInt(extra,10)||0):900); }
+      if(tipo==='var'){
+        const vs=(vars||[]).map(v=>({name:String((v&&v.name)||'').trim().slice(0,70),price:Math.max(0,parseInt(v&&v.price,10)||0)})).filter(v=>v.name).slice(0,40);
+        /* Sin variedades que ofrecer, se publica como producto normal. */
+        if(vs.length)ni.vars=vs; else ni.tipo='simple';
+      }
       nc.items.push(ni);
     });
     out.cats.push(nc);
@@ -12574,6 +12601,7 @@ function renderCartaOnline(){
             <label title="Mostrar este producto al cliente" style="display:flex;align-items:center;gap:5px;font-size:11px;color:${it.active!==false?'var(--ok)':'var(--tl)'};cursor:pointer;white-space:nowrap">
               <input type="checkbox" ${it.active!==false?'checked':''} onchange="coSetItem(${ci},${ii},'active',this.checked)" style="width:16px;height:16px;accent-color:var(--ok)">${it.active!==false?'Visible':'Oculto'}
             </label>
+            ${(it.tipo==='var'&&(it.vars||[]).length)?`<span title="El cliente las ve al tocar el producto: ${_esc((it.vars||[]).map(v=>v.name).join(', ')).slice(0,180)}" style="font-size:9.5px;color:var(--bm);background:#F3ECE0;padding:2px 7px;border-radius:6px;white-space:nowrap"><i class="ti ti-list-details" style="font-size:11px;vertical-align:-1px"></i> ${(it.vars||[]).length} variedades</span>`:''}
             <button class="icon-btn" style="border-color:var(--er);color:var(--er)" title="Eliminar producto" onclick="coDelItem(${ci},${ii})"><i class="ti ti-trash"></i></button>
           </div>
           <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:4px;padding-left:2px">
@@ -12675,6 +12703,10 @@ function coImportarCarta(){
       const nuevo={id:_coNuevoId(),name:nombre,price:Math.max(0,parseInt(p.price,10)||0),desc:'',active:true,tipo:'simple'};
       if(p.isPizza)nuevo.tipo='pizza';
       else if(p.isSandwich||p.pickIng){ nuevo.tipo='ing'; nuevo.inc=_ingInc(p); nuevo.extra=_ingExtraPrecio(p); }
+      else { /* Con variedades activadas: el cliente las verá al tocar el producto. */
+        const vs=_coVarsDe(p);
+        if(vs.length){ nuevo.tipo='var'; nuevo.vars=vs; }
+      }
       destino.items.push(nuevo);
       yaHay[nombre.toLowerCase()]=1; n++;
     });
