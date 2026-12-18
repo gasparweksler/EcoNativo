@@ -94,6 +94,12 @@
   .pick input{position:absolute;top:-2px;left:-2px;right:-2px;bottom:-2px;width:auto;height:auto;opacity:0;
     border:none;padding:0;margin:0;background:transparent;cursor:pointer;font-size:16px}
   .tel input{border-radius:0 var(--r) var(--r) 0;letter-spacing:1.5px}
+  /* Filas de la hoja de variedades (Gaseosa → Coca cola, Fanta, Sprite…) */
+  .vrow{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px dashed var(--br)}
+  .vrow:last-child{border-bottom:none}
+  .vrow .vn{flex:1;min-width:0}
+  .vrow .vn b{display:block;font-size:15px;font-weight:600;line-height:1.25}
+  .vrow .vn i{display:block;font-style:normal;font-size:13px;font-weight:700;color:var(--bm);margin-top:2px}
   .hint{font-size:11.5px;color:var(--tl);margin-top:5px;line-height:1.35}
   .hint.bad{color:var(--er);font-weight:600}
   .hint.good{color:var(--ok);font-weight:600}
@@ -210,6 +216,18 @@
     </div>
   </div>
 </div>
+<div class="ov" id="varia">
+  <div class="sheet">
+    <h2 id="vTitulo">Elige</h2>
+    <div id="vSub" style="font-size:13px;color:var(--ts);margin-top:-4px"></div>
+    <div id="vLista" style="margin-top:10px"></div>
+    <div class="resumen-p" id="vResumen"></div>
+    <div style="display:flex;gap:9px;margin-top:14px">
+      <button class="ghost" style="flex:1" onclick="cerrarVar()">Cancelar</button>
+      <button class="big" style="flex:1.5" id="vAdd" onclick="agregarVar()">Agregar al pedido</button>
+    </div>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -243,6 +261,19 @@ function ingTotal(base,n,inc,extra){ return (+base||0)+ingExtraCost(n,inc,extra)
 function listaIng(cat){ const a=menu.ings&&menu.ings[cat]; return Array.isArray(a)?a:[]; }
 function agotado(n){ return (menu.agotados||[]).some(x=>String(x).toLowerCase()===String(n).toLowerCase()); }
 function esPers(p){ return p&&(p.tipo==='pizza'||p.tipo==='ing'); }
+/* ── PRODUCTOS CON VARIEDADES ──────────────────────────────────────────────
+   «Gaseosa» aparece UNA sola vez en el menú. Las variedades (Coca cola, Fanta,
+   Sprite…) no se ven hasta que el cliente toca «Elegir», y ahí puede llevarse
+   las que quiera y en la cantidad que quiera. */
+function esVar(p){ return !!(p&&p.tipo==='var'&&Array.isArray(p.vars)&&p.vars.length); }
+function varsDe(p){ return (((p&&p.vars)||[]).filter(v=>v&&String(v.name||'').trim())); }
+function varPrecio(p,v){ return Math.max(0,(+(v&&v.price)||0)||(+(p&&p.price)||0)); }
+function varRango(p){
+  const a=varsDe(p).map(v=>varPrecio(p,v));
+  if(!a.length)return {min:+p.price||0,igual:true};
+  const mn=Math.min.apply(null,a), mx=Math.max.apply(null,a);
+  return {min:mn,igual:mn===mx};
+}
 
 /* ── Catálogo plano: id → producto (el id es categoría+nombre, estable) ── */
 function prods(){
@@ -268,6 +299,7 @@ function textoIngs(l){
   if(l.tipo==='pizza')return [...(l.ings||[]),l.salsa?('+ Salsa '+l.salsa):''].filter(Boolean).join(', ')||'Sin extras';
   if(l.tipo==='ing'){ const n=(l.ings||[]).length, sobra=Math.max(0,n-(+l.inc||0));
     return ((l.ings||[]).join(', ')||'Sin ingredientes')+(sobra>0&&(+l.extra||0)>0?' (+'+sobra+' extra)':''); }
+  if(l.tipo==='var')return l.de?('de '+l.de):'';
   return '';
 }
 
@@ -286,10 +318,15 @@ function render(){
     html+='<div class="it">'
       +'<div class="inf"><div class="nm">'+esc(p.name)+'</div>'
       +(p.desc?'<div class="ds">'+esc(p.desc)+'</div>':'')
-      +'<div class="pr">'+fmt(p.price)+(esPers(p)?'<span style="font-size:11px;font-weight:600;color:var(--ts)"> · a tu gusto</span>':'')+'</div>'
+      +'<div class="pr">'+(esVar(p)?(varRango(p).igual?fmt(varRango(p).min):('desde '+fmt(varRango(p).min))):fmt(p.price))
+        +(esPers(p)?'<span style="font-size:11px;font-weight:600;color:var(--ts)"> · a tu gusto</span>':'')
+        +(esVar(p)?'<span style="font-size:11px;font-weight:600;color:var(--ts)"> · '+varsDe(p).length+' para elegir</span>':'')+'</div>'
       +(q>0?'<div class="badge">'+q+' en tu pedido</div>':'')
       +'</div>';
-    if(esPers(p)){
+    if(esVar(p)){
+      html+='<button class="pers'+(q>0?' has':'')+'" onclick="abrirVar(\''+p.k+'\')">'
+        +'<span style="font-size:16px;line-height:1">+</span> Elegir</button>';
+    }else if(esPers(p)){
       html+='<button class="pers'+(q>0?' has':'')+'" onclick="abrirPerso(\''+p.k+'\')">'
         +'<span style="font-size:16px;line-height:1">+</span> Elegir</button>';
     }else{
@@ -333,6 +370,60 @@ function quitarLinea(lid){ const i=lineas.findIndex(x=>x.lid===lid); if(i<0)retu
    en pizza los ingredientes se eligen libremente y la salsa adicional es UNA
    sola con su recargo; en los productos «a la medida» todas las categorías
    cuentan para los incluidos del propio producto. */
+/* ── HOJA DE VARIEDADES ──
+   Se abre con lo que el cliente ya llevaba de ese producto, así lo corrige en
+   vez de duplicarlo. Al confirmar, cada variedad elegida entra como una línea
+   propia del pedido: el local ve «Coca cola x2», no «Gaseosa x2». */
+let selVar=null;
+function abrirVar(k){
+  const p=prodDe(k); if(!p||!esVar(p))return;
+  if(menu.abierto===false){toast('En este momento no se reciben pedidos');return;}
+  const cant={};
+  lineas.filter(l=>l.k===k&&l.tipo==='var').forEach(l=>{ cant[l.name]=(cant[l.name]||0)+l.qty; });
+  selVar={k:k,p:p,cant:cant};
+  $('vTitulo').textContent=p.name;
+  const r=varRango(p);
+  $('vSub').textContent='Elige las que quieras y en qué cantidad'+(r.igual?(' · '+fmt(r.min)+' cada una'):'');
+  _vPintar();
+  $('varia').style.display='flex'; document.body.style.overflow='hidden';
+}
+function cerrarVar(){ $('varia').style.display='none'; document.body.style.overflow=''; selVar=null; }
+function _vUnidades(){ if(!selVar)return 0; return varsDe(selVar.p).reduce((a,v)=>a+(selVar.cant[v.name]||0),0); }
+function _vPesos(){ if(!selVar)return 0; return varsDe(selVar.p).reduce((a,v)=>a+varPrecio(selVar.p,v)*(selVar.cant[v.name]||0),0); }
+function _vPintar(){
+  if(!selVar)return;
+  const p=selVar.p, igual=varRango(p).igual;
+  $('vLista').innerHTML=varsDe(p).map((v,i)=>{
+    const q=selVar.cant[v.name]||0;
+    return '<div class="vrow"><div class="vn"><b>'+esc(v.name)+'</b>'
+      +(igual?'':'<i>'+fmt(varPrecio(p,v))+'</i>')
+      +(q>1?'<i style="color:var(--ts);font-weight:600;font-size:11.5px">'+q+' × '+fmt(varPrecio(p,v))+' = '+fmt(varPrecio(p,v)*q)+'</i>':'')
+      +'</div><div class="qty">'
+      +(q>0?'<button onclick="vMenos('+i+')" aria-label="Quitar uno">−</button><span class="n">'+q+'</span>':'')
+      +'<button class="add" onclick="vMas('+i+')" aria-label="Agregar">+</button>'
+      +'</div></div>';
+  }).join('');
+  const n=_vUnidades();
+  $('vResumen').innerHTML=n
+    ? ('<b>'+n+(n===1?' unidad':' unidades')+'</b> · <b style="color:var(--bm)">'+fmt(_vPesos())+'</b>')
+    : 'Todavía no eliges ninguna.';
+  const b=$('vAdd'); b.disabled=!n; b.textContent=n?('Agregar '+n+' al pedido'):'Agregar al pedido';
+}
+function vMas(i){ if(!selVar)return; const v=varsDe(selVar.p)[i]; if(!v)return;
+  const q=selVar.cant[v.name]||0; if(q<99)selVar.cant[v.name]=q+1; _vPintar(); }
+function vMenos(i){ if(!selVar)return; const v=varsDe(selVar.p)[i]; if(!v)return;
+  const q=selVar.cant[v.name]||0; if(q<=1)delete selVar.cant[v.name]; else selVar.cant[v.name]=q-1; _vPintar(); }
+function agregarVar(){
+  if(!selVar)return;
+  const k=selVar.k, p=selVar.p;
+  /* Se reemplaza lo que hubiera de este producto: la hoja ya muestra el total. */
+  lineas=lineas.filter(l=>!(l.k===k&&l.tipo==='var'));
+  varsDe(p).forEach(v=>{
+    const q=selVar.cant[v.name]||0; if(q<=0)return;
+    lineas.push({lid:++nLinea,k:k,name:v.name,de:p.name,base:varPrecio(p,v),tipo:'var',ings:[],salsa:null,qty:q});
+  });
+  cerrarVar(); render();
+}
 function abrirPerso(k){
   const p=prodDe(k); if(!p)return;
   if(menu.abierto===false){toast('En este momento no se reciben pedidos');return;}
