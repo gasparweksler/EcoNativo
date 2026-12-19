@@ -1327,14 +1327,18 @@ body.dark .info-note b{color:#7fb0e0}
 
   <div class="ov" id="pagoDatosModal">
     <div class="mb" style="max-width:430px;width:100%">
-      <h3 style="margin-bottom:.5rem"><i class="ti ti-building-bank" style="color:var(--bm)"></i> Datos de pago</h3>
-      <div style="font-size:11.5px;color:var(--ts);line-height:1.45;background:var(--cr);border:1px solid var(--br);border-radius:var(--r);padding:8px 10px;margin-bottom:.6rem">
-        El <b>link de pago</b> es lo que se le envía al cliente por WhatsApp desde la bandeja de pedidos a distancia.
-        Los datos de transferencia quedan guardados aquí, pero <b>ya no viajan en el mensaje</b>.
-        <b>Nada de esto aparece en la página de pedidos</b>: el teléfono del cliente nunca lo descarga.
+      <h3 style="margin-bottom:.5rem"><i class="ti ti-credit-card" style="color:var(--bm)"></i> Datos de pago</h3>
+      <div style="font-size:11px;color:var(--tl);font-weight:700;text-transform:uppercase;letter-spacing:.3px;margin-bottom:.3rem">¿Cómo paga el cliente?</div>
+      <div style="display:flex;gap:6px;margin-bottom:.55rem">
+        <button type="button" id="pdBtnLink" onclick="pdSetMetodo('link')" style="flex:1;padding:9px 6px;border-radius:var(--r);font-size:11.5px;font-weight:700;cursor:pointer"><i class="ti ti-link" style="font-size:14px"></i> Pagar con link de pago</button>
+        <button type="button" id="pdBtnTransf" onclick="pdSetMetodo('transferencia')" style="flex:1;padding:9px 6px;border-radius:var(--r);font-size:11.5px;font-weight:700;cursor:pointer"><i class="ti ti-building-bank" style="font-size:14px"></i> Pagar con transferencia</button>
       </div>
-      <div class="form-item"><label>Link de pago</label><input type="url" id="pd_link" maxlength="200" autocomplete="off" inputmode="url" placeholder="https://www.tuu.cl/reservapedido"><div style="font-size:10.5px;color:var(--tl);margin-top:3px">Déjalo vacío para usar https://www.tuu.cl/reservapedido</div></div>
-      <div style="font-size:11px;color:var(--tl);margin:.4rem 0 .2rem;font-weight:700;text-transform:uppercase;letter-spacing:.3px">Transferencia (opcional · no se envía)</div>
+      <div id="pdAviso" style="font-size:11.5px;color:var(--ts);line-height:1.45;background:var(--cr);border:1px solid var(--br);border-radius:var(--r);padding:8px 10px;margin-bottom:.6rem"></div>
+      <div id="pdBloqueLink">
+        <div class="form-item"><label>Link de pago <span id="pdTagLink" style="font-weight:400;font-size:10px;color:var(--tl)"></span></label><input type="url" id="pd_link" maxlength="200" autocomplete="off" inputmode="url" placeholder="https://www.tuu.cl/reservapedido"><div style="font-size:10.5px;color:var(--tl);margin-top:3px">Déjalo vacío para usar https://www.tuu.cl/reservapedido</div></div>
+      </div>
+      <div id="pdBloqueTransf">
+      <div style="font-size:11px;color:var(--tl);margin:.4rem 0 .2rem;font-weight:700;text-transform:uppercase;letter-spacing:.3px">Transferencia <span id="pdTagTransf" style="font-weight:400;text-transform:none;letter-spacing:0"></span></div>
       <div class="form-item"><label>Nombre del titular *</label><input type="text" id="pd_titular" maxlength="80" autocomplete="off" placeholder="Ej: María Pérez González"></div>
       <div class="form-item"><label>RUT del titular *</label><input type="text" id="pd_rut" maxlength="20" autocomplete="off" placeholder="Ej: 12.345.678-9"></div>
       <div class="form-item"><label>Banco *</label><input type="text" id="pd_banco" maxlength="60" list="pdListaBancos" autocomplete="off" placeholder="Ej: BancoEstado"></div>
@@ -1352,6 +1356,7 @@ body.dark .info-note b{color:#7fb0e0}
       </datalist>
       <div class="form-item"><label>Número de cuenta *</label><input type="text" id="pd_cuenta" maxlength="40" inputmode="numeric" autocomplete="off" placeholder="Ej: 00012345678"></div>
       <div class="form-item"><label>Correo electrónico de la cuenta (opcional)</label><input type="email" id="pd_correo" maxlength="80" autocomplete="off" placeholder="Ej: pagos@econativo.cl"></div>
+      </div>
       <div id="pdEstado" style="font-size:11px;color:var(--ts);margin-top:4px;min-height:14px"></div>
       <div style="display:flex;gap:8px;margin-top:12px">
         <button class="bs2" style="flex:1" onclick="closeMod('pagoDatosModal')">Cancelar</button>
@@ -12400,27 +12405,32 @@ function _coResumenTexto(){
 }
 
 /* ══════════════════════════════════════════════════════════════════════
-   DATOS DE PAGO (el LINK que se le envía al cliente por WhatsApp)
-   El cobro de los pedidos a distancia se hace con un LINK DE PAGO: el cliente
-   lo abre, escribe el total de su pedido y paga. Los datos de transferencia
-   siguen guardándose aquí por si alguna vez se necesitan, pero ya NO viajan
-   en el mensaje de WhatsApp.
+   DATOS DE PAGO (lo que se le envía al cliente por WhatsApp)
+   Hay DOS formas de cobrar y el administrador elige cuál con un interruptor en
+   la ventana «Datos de pago» (campo 'metodo'):
+     · 'link'          → el cliente abre un link de pago y escribe ahí el total
+     · 'transferencia' → el cliente recibe los datos de la cuenta del local
+   Los datos de los dos conviven siempre guardados: cambiar de método no borra
+   nada y se puede volver atrás cuando se quiera.
    Viven en su PROPIA fila de econativo_state (key='pago_datos'), NO dentro
    de carta_online: esa fila la descarga el teléfono del cliente para ver el
    menú, y estos datos solo los necesita el local. Solo el administrador los
    edita; se sincronizan entre equipos como todo lo demás.
    ══════════════════════════════════════════════════════════════════════ */
 const PAGO_DATOS_KEY='pago_datos';
-/* El LINK DE PAGO es ahora lo que se le manda al cliente por WhatsApp. Se puede
-   cambiar desde la ventana «Datos de pago» sin tocar el programa; si se deja
-   vacío se usa el de siempre (_PD_LINK_DEF). Los datos bancarios siguen
-   guardándose por si alguna vez hace falta una transferencia, pero YA NO viajan
-   en el mensaje. */
+/* El LINK DE PAGO se puede cambiar desde la ventana «Datos de pago» sin tocar
+   el programa; si se deja vacío se usa el de siempre (_PD_LINK_DEF). */
 const _PD_LINK_DEF='https://www.tuu.cl/reservapedido';
 const _PD_ETIQ={link:'Link de pago',titular:'Nombre del titular',rut:'RUT del titular',banco:'Banco',tipo:'Tipo de cuenta',cuenta:'Número de cuenta',correo:'Correo electrónico'};
 const _PD_OBLIG=['titular','rut','banco','tipo','cuenta'];   /* el correo es opcional */
-let pagoDatos={v:1,link:'',titular:'',rut:'',banco:'',tipo:'',cuenta:'',correo:'',updated:0};
+/* MÉTODO DE COBRO: 'link' (predeterminado) o 'transferencia'. Lo elige el
+   administrador con el interruptor de la ventana «Datos de pago» y decide qué
+   mensaje de WhatsApp se arma. Viaja en la misma fila pago_datos, así que el
+   cambio llega a todos los equipos; una fila vieja sin el campo vale 'link'. */
+let pagoDatos={v:1,metodo:'link',link:'',titular:'',rut:'',banco:'',tipo:'',cuenta:'',correo:'',updated:0};
 let _pdCargado=false,_pdTs=0,_pdCargando=null;
+let _pdMetodoForm='link';   /* lo elegido en la ventana, todavía sin guardar */
+function _pdMetodo(p){ p=p||pagoDatos; return (p&&p.metodo==='transferencia')?'transferencia':'link'; }
 function _pdLargo(k){ return k==='link'?200:80; }
 function _pdLimpiar(k,v){ return String(v==null?'':v).replace(/\s+/g,' ').trim().slice(0,_pdLargo(k)); }
 /* El link que se envía: el configurado si es una dirección web válida; si no,
@@ -12430,7 +12440,7 @@ function _pdLink(){
   return /^https?:\/\/\S+$/i.test(v)?v:_PD_LINK_DEF;
 }
 function _pdNormalizar(p){
-  const out={v:1,updated:(p&&+p.updated)||0};
+  const out={v:1,updated:(p&&+p.updated)||0,metodo:_pdMetodo(p)};
   Object.keys(_PD_ETIQ).forEach(k=>{ out[k]=_pdLimpiar(k,p&&p[k]); });
   return out;
 }
@@ -12438,13 +12448,21 @@ function _pdCompleto(p){ p=p||pagoDatos; return _PD_OBLIG.every(k=>!!p[k]); }
 function _pdFaltantes(p){ p=p||pagoDatos; return _PD_OBLIG.filter(k=>!p[k]).map(k=>_PD_ETIQ[k]); }
 function _pdResumenHTML(){
   if(!_pdCargado)return '<span style="color:var(--tl)">Cargando…</span>';
-  const propio=/^https?:\/\/\S+$/i.test(_pdLimpiar('link',pagoDatos.link));
-  let s='<span style="color:var(--ok);font-weight:700"><i class="ti ti-link" style="font-size:11px"></i> Link de pago</span> · '+_esc(_pdLink());
-  if(!propio)s+=' <span style="color:var(--tl)">(el predeterminado)</span>';
-  if(_pdCompleto()){
-    const c=pagoDatos.cuenta||'', fin=c.length>4?('···'+c.slice(-4)):c;
-    s+='<br><span style="color:var(--tl)">Transferencia guardada (no se envía): '+_esc(pagoDatos.banco)+' · '+_esc(pagoDatos.tipo)+' '+_esc(fin)+'</span>';
+  const c=pagoDatos.cuenta||'', fin=c.length>4?('···'+c.slice(-4)):c;
+  const banco=_esc(pagoDatos.banco)+' · '+_esc(pagoDatos.tipo)+' '+_esc(fin);
+  /* ── Se cobra por TRANSFERENCIA ── */
+  if(_pdMetodo()==='transferencia'){
+    let s='<span style="color:var(--ok);font-weight:700"><i class="ti ti-building-bank" style="font-size:11px"></i> Se envía: transferencia</span>';
+    if(_pdCompleto())s+=' · '+banco+' · '+_esc(pagoDatos.titular);
+    else s+=' <span style="color:var(--wn);font-weight:700">· falta: '+_esc(_pdFaltantes().join(', '))+'</span>';
+    s+='<br><span style="color:var(--tl)">Link guardado (no se envía): '+_esc(_pdLink())+'</span>';
+    return s;
   }
+  /* ── Se cobra con LINK DE PAGO ── */
+  const propio=/^https?:\/\/\S+$/i.test(_pdLimpiar('link',pagoDatos.link));
+  let s='<span style="color:var(--ok);font-weight:700"><i class="ti ti-link" style="font-size:11px"></i> Se envía: link de pago</span> · '+_esc(_pdLink());
+  if(!propio)s+=' <span style="color:var(--tl)">(el predeterminado)</span>';
+  if(_pdCompleto())s+='<br><span style="color:var(--tl)">Transferencia guardada (no se envía): '+banco+'</span>';
   return s;
 }
 function cargarPagoDatos(silencioso){
@@ -12482,12 +12500,42 @@ async function guardarPagoDatos(){
     return true;
   }catch(e){ showToast('No se pudieron guardar los datos de pago'+(e&&e.message?': '+e.message:''),'del'); return false; }
 }
+/* ── INTERRUPTOR «link de pago» / «transferencia» ──
+   Cambia solo lo que se ve en la ventana; no se guarda nada hasta tocar
+   Guardar. El bloque que NO se va a enviar queda atenuado, pero se puede
+   seguir editando: los datos de los dos métodos se conservan siempre. */
+function pdSetMetodo(m){
+  _pdMetodoForm=(m==='transferencia')?'transferencia':'link';
+  _pdPintarMetodo();
+}
+function _pdPintarMetodo(){
+  const tr=(_pdMetodoForm==='transferencia');
+  const base='flex:1;padding:9px 6px;border-radius:var(--r);font-size:11.5px;font-weight:700;cursor:pointer;line-height:1.25;display:flex;align-items:center;justify-content:center;gap:5px;text-align:center;';
+  const on='background:var(--bm);color:#fff;border:1.5px solid var(--bm);box-shadow:0 1px 3px rgba(0,0,0,.18)';
+  const off='background:var(--wh);color:var(--ts);border:1.5px solid var(--br)';
+  const bL=$('pdBtnLink'), bT=$('pdBtnTransf');
+  if(bL){ bL.style.cssText=base+(tr?off:on); bL.innerHTML='<i class="ti ti-link" style="font-size:14px"></i> Pagar con link de pago'; }
+  if(bT){ bT.style.cssText=base+(tr?on:off); bT.innerHTML='<i class="ti ti-building-bank" style="font-size:14px"></i> Pagar con transferencia'; }
+  const qL=$('pdBloqueLink'), qT=$('pdBloqueTransf');
+  if(qL)qL.style.opacity=tr?'.5':'1';
+  if(qT)qT.style.opacity=tr?'1':'.5';
+  const tL=$('pdTagLink'), tT=$('pdTagTransf');
+  if(tL)tL.textContent=tr?'(guardado · no se envía)':'(esto recibe el cliente)';
+  if(tT)tT.textContent=tr?'(esto recibe el cliente)':'(guardado · no se envía)';
+  const av=$('pdAviso');
+  if(av)av.innerHTML=(tr
+    ? 'Por WhatsApp se le envían los <b>datos de tu cuenta bancaria</b> para que transfiera, junto con el detalle y el total del pedido.'
+    : 'Por WhatsApp se le envía el <b>link de pago</b> y el total que tiene que escribir en él, junto con el detalle del pedido.')
+    +' <b>Nada de esto aparece en la página de pedidos</b>: el teléfono del cliente nunca lo descarga.';
+}
 /* ── Ventana para ingresar / editar los datos (solo administrador) ── */
 function openPagoDatos(){
   if(cRole!=='admin'){showToast('Pídele al administrador que configure los datos de pago','del');return;}
   const pintar=()=>{
     Object.keys(_PD_ETIQ).forEach(k=>{ const el=$('pd_'+k); if(el)el.value=pagoDatos[k]||''; });
     const lk=$('pd_link'); if(lk&&!lk.value)lk.placeholder=_PD_LINK_DEF;
+    _pdMetodoForm=_pdMetodo();
+    _pdPintarMetodo();
     const e=$('pdEstado'); if(e){e.style.color='var(--ts)';e.textContent=pagoDatos.updated?('Última actualización: '+new Date(pagoDatos.updated).toLocaleString('es-CL')):'Todavía no se han guardado datos de pago.';}
   };
   openMod('pagoDatosModal');
@@ -12498,11 +12546,12 @@ async function guardarPagoDatosForm(){
   if(cRole!=='admin'){showToast('Solo el administrador puede cambiar los datos de pago','del');return;}
   const prev=Object.assign({},pagoDatos);
   Object.keys(_PD_ETIQ).forEach(k=>{ const el=$('pd_'+k); if(el)pagoDatos[k]=_pdLimpiar(k,el.value); });
-  /* El link es lo único que se envía, así que los datos bancarios solo se
-     exigen completos si el administrador escribió alguno: se puede guardar
-     únicamente el link y dejar la transferencia en blanco. */
+  pagoDatos.metodo=(_pdMetodoForm==='transferencia')?'transferencia':'link';
+  /* Los datos bancarios se exigen completos si se cobra POR TRANSFERENCIA (sin
+     ellos el mensaje saldría a medias) o si, cobrando con link, el
+     administrador escribió alguno y dejó otros en blanco. */
   const hayBanco=_PD_OBLIG.some(k=>!!pagoDatos[k]);
-  const faltan=hayBanco?_pdFaltantes():[];
+  const faltan=(pagoDatos.metodo==='transferencia'||hayBanco)?_pdFaltantes():[];
   if(pagoDatos.link&&!/^https?:\/\/\S+$/i.test(pagoDatos.link)){
     pagoDatos=prev;
     showToast('El link de pago debe empezar con https://','del');
@@ -12609,8 +12658,8 @@ function renderCartaOnline(){
         <div style="font-size:12.5px;font-weight:700;color:var(--bd)">Datos de pago</div>
         <div id="pdResumen" style="font-size:11px;color:var(--ts);margin-top:2px">${_pdResumenHTML()}</div>
       </div>
-      <button class="btn-add-sm" onclick="openPagoDatos()"><i class="ti ti-link" style="font-size:12px"></i> Cambiar link de pago</button>
-      <span style="font-size:10.5px;color:var(--tl);flex-basis:100%">El link se envía al cliente por WhatsApp desde la bandeja de pedidos a distancia. No se publica en la página del cliente.</span>
+      <button class="btn-add-sm" onclick="openPagoDatos()"><i class="ti ti-credit-card" style="font-size:12px"></i> Cambiar método o datos</button>
+      <span style="font-size:10.5px;color:var(--tl);flex-basis:100%">Elige si el cliente paga con link o por transferencia. Se le envía por WhatsApp desde la bandeja de pedidos a distancia; no se publica en la página del cliente.</span>
     </div>
 
     <div style="background:var(--wh);border:1px solid var(--br);border-radius:var(--rl);padding:.8rem 1rem;margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -12933,7 +12982,7 @@ function renderRemOrders(){
         <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:4px">
           <i class="ti ti-phone" style="font-size:13px;color:var(--bm)"></i>
           ${tel?`<a href="tel:+${_esc(_telIntl(tel)||tel)}" style="font-size:12.5px;font-weight:700;color:var(--tm);text-decoration:none;letter-spacing:.3px">${_esc(_telFmt(tel))}</a>`:'<span style="font-size:12px;color:var(--tl)">Sin teléfono</span>'}
-          ${tel?`<button onclick="enviarDatosPago('${o.id}')" title="Abre WhatsApp con el link de pago, el detalle del pedido y el total ya escritos" style="padding:5px 10px;background:#25D366;color:#fff;border:none;border-radius:20px;font-size:11px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:5px"><i class="ti ti-brand-whatsapp" style="font-size:13px"></i> Enviar datos de pago</button>`:''}
+          ${tel?`<button onclick="enviarDatosPago('${o.id}')" title="Abre WhatsApp con ${_pdMetodo()==='transferencia'?'los datos de transferencia':'el link de pago'}, el detalle del pedido y el total ya escritos" style="padding:5px 10px;background:#25D366;color:#fff;border:none;border-radius:20px;font-size:11px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:5px"><i class="ti ti-brand-whatsapp" style="font-size:13px"></i> Enviar datos de pago</button>`:''}
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px">
           <i class="ti ti-calendar-event" style="font-size:13px;color:var(--bm)"></i>
@@ -13107,16 +13156,19 @@ function cobrarRemoto(id){
   cobrarYCerrar();
 }
 /* ════════ «ENVIAR DATOS DE PAGO» POR WHATSAPP ════════
-   Arma el mensaje completo (link de pago + cómo pagar + detalle del pedido +
-   total) y abre WhatsApp con el texto YA ESCRITO en la conversación del
-   cliente. El envío lo hace la persona: nunca se manda solo.
-   El pago NO es por transferencia: el cliente paga en el link y escribe ahí el
-   total, que va en el mismo mensaje para que no tenga que calcular nada.
-   Los acentos y emojis se escriben por punto de código, igual que el resto de
-   los mensajes de WhatsApp de la app, para que no dependan de la codificación
-   con la que el servidor sirva el archivo. */
+   Arma el mensaje completo y abre WhatsApp con el texto YA ESCRITO en la
+   conversación del cliente. El envío lo hace la persona: nunca se manda solo.
+   DOS VERSIONES, según el interruptor de la ventana «Datos de pago»:
+     · link de pago  → link + «cómo pagar» con el total que debe escribir
+     · transferencia → datos de la cuenta bancaria del local
+   El detalle del pedido, el total y el cierre son los mismos en las dos.
+   Los acentos se escriben por punto de código, igual que el resto de los
+   mensajes de WhatsApp de la app, para que no dependan de la codificación con
+   la que el servidor sirva el archivo. */
 function _waMsgDatosPago(o){
   const e=String.fromCodePoint;
+  const p=pagoDatos;
+  const transf=(_pdMetodo()==='transferencia');
   const nombre=String((o&&o.clientName)||'').trim();
   const total=fmt(oUnpaid(o));
   const L=[];
@@ -13126,15 +13178,28 @@ function _waMsgDatosPago(o){
   L.push('');
   L.push(e(0xA1)+'Gracias por realizar tu pedido en EcoNativo!');
   L.push('');
-  L.push('El pago se realiza en este link:');
-  L.push('');
-  L.push(_pdLink());
-  L.push('');
-  L.push('*C'+e(0xD3)+'MO PAGAR*');
-  L.push('');
-  L.push('1. Abre el link.');
-  L.push('2. Introduce el monto total a pagar: '+total);
-  L.push('3. Completa el pago con tu tarjeta.');
+  if(transf){
+    L.push('Te compartimos los datos para realizar el pago mediante transferencia bancaria:');
+    L.push('');
+    L.push('*DATOS DE TRANSFERENCIA*');
+    L.push('');
+    L.push('Titular: '+p.titular);
+    L.push('RUT: '+p.rut);
+    L.push('Banco: '+p.banco);
+    L.push('Tipo de cuenta: '+p.tipo);
+    L.push('N'+e(0xFA)+'mero de cuenta: '+p.cuenta);
+    if(p.correo)L.push('Correo: '+p.correo);
+  }else{
+    L.push('El pago se realiza en este link:');
+    L.push('');
+    L.push(_pdLink());
+    L.push('');
+    L.push('*C'+e(0xD3)+'MO PAGAR*');
+    L.push('');
+    L.push('1. Abre el link.');
+    L.push('2. Introduce el monto total a pagar: '+total);
+    L.push('3. Completa el pago con tu tarjeta.');
+  }
   L.push('');
   L.push('*DETALLE DE TU PEDIDO*');
   L.push('');
@@ -13147,9 +13212,11 @@ function _waMsgDatosPago(o){
   L.push('');
   L.push('*TOTAL A PAGAR: '+total+'*');
   L.push('');
-  L.push('Ese es el monto que debes introducir en el link.');
+  L.push(transf?'Ese es el monto que debes transferir.':'Ese es el monto que debes introducir en el link.');
   L.push('');
-  L.push('Una vez realizado el pago, por favor env'+e(0xED)+'anos tu comprobante por este mismo WhatsApp para confirmar tu pedido y comenzar a prepararlo.');
+  L.push(transf
+    ? ('Una vez realizada la transferencia, por favor env'+e(0xED)+'anos tu comprobante de dep'+e(0xF3)+'sito o transferencia por este mismo WhatsApp para confirmar tu pedido y comenzar a prepararlo.')
+    : ('Una vez realizado el pago, por favor env'+e(0xED)+'anos tu comprobante por este mismo WhatsApp para confirmar tu pedido y comenzar a prepararlo.'));
   L.push('');
   L.push(e(0xA1)+'Muchas gracias por preferir EcoNativo!');
   return L.join('\n');
@@ -13160,16 +13227,24 @@ function enviarDatosPago(id){
   const tel=_telIntl(o.clientPhone);
   if(!tel){showToast('Este pedido no trae un teléfono válido, así que no se puede abrir WhatsApp','del');return;}
   if(!(o.items||[]).length){showToast('El pedido no tiene productos','del');return;}
-  /* Se lee el link configurado antes de armar el mensaje. Si no se alcanza a
+  /* Se leen el método y el link antes de armar el mensaje. Si no se alcanzan a
      leer, igual se envía: _pdLink() cae en el link de siempre. */
   if(!_pdCargado){
-    showToast('Buscando el link de pago…');
+    showToast('Buscando los datos de pago…');
     cargarPagoDatos(true).then(()=>_waAbrirDatosPago(o,tel)).catch(()=>_waAbrirDatosPago(o,tel));
     return;
   }
   _waAbrirDatosPago(o,tel);
 }
 function _waAbrirDatosPago(o,tel){
+  /* Cobrando POR TRANSFERENCIA no se arma un mensaje incompleto: se avisa y se
+     abre la ventana para completar la cuenta. Con link de pago nunca hace
+     falta, porque _pdLink() siempre devuelve uno. */
+  if(_pdMetodo()==='transferencia'&&!_pdCompleto()){
+    showToast('Faltan los datos de transferencia: '+_pdFaltantes().join(', '),'del');
+    if(cRole==='admin')openPagoDatos();
+    return;
+  }
   const url='https://wa.me/'+tel+'?text='+encodeURIComponent(_waMsgDatosPago(o));
   const w=window.open(url,'_blank','noopener');
   if(!w){showToast('Permite las ventanas emergentes para abrir WhatsApp','del');return;}
