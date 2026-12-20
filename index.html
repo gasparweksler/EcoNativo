@@ -14363,6 +14363,17 @@ function _remRevisar(){
 }
 
 /* ── BANDEJA en la vista de Mesas ── */
+/* Qué tarjetas de la bandeja están desplegadas. La bandeja se redibuja cada
+   6 segundos: sin esta memoria, una tarjeta abierta se cerraría sola a
+   mitad de leerla. */
+const _remAbiertos=new Set();
+function remTogDet(id){
+  if(_remAbiertos.has(id))_remAbiertos.delete(id); else _remAbiertos.add(id);
+  const abierto=_remAbiertos.has(id);
+  const d=$('remDet-'+id); if(d)d.style.display=abierto?'':'none';
+  const p=$('remPie-'+id); if(p)p.style.display=abierto?'none':'flex';
+  const f=$('remFle-'+id); if(f)f.style.transform=abierto?'rotate(180deg)':'';
+}
 function renderRemOrders(){
   const box=$('remList'); if(!box)return;
   /* SOLO ADMINISTRADOR: el garzon no ve la bandeja ni la franja con el QR, el
@@ -14385,15 +14396,21 @@ function renderRemOrders(){
     box.innerHTML='<div style="background:var(--wh);border:1px dashed var(--br);border-radius:var(--rl);padding:.9rem 1rem;color:var(--ts);font-size:12px;display:flex;align-items:center;gap:8px"><i class="ti ti-device-mobile" style="font-size:16px;color:var(--tl)"></i> Sin pedidos a distancia. Los que lleguen por el QR aparecen aquí.</div>';
     return;
   }
+  /* Se olvidan las tarjetas de pedidos que ya no están en la bandeja */
+  const _vivos=new Set(list.map(o=>o.id));
+  Array.from(_remAbiertos).forEach(id=>{ if(!_vivos.has(id))_remAbiertos.delete(id); });
   box.innerHTML='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:9px">'+list.map(o=>{
     const total=oUnpaid(o);
     const revisar=(o.items||[]).some(it=>it&&it.revisar);
     const tel=_telNorm(o.clientPhone);
+    const abierto=_remAbiertos.has(o.id);
+    const nArt=(o.items||[]).reduce((a,it)=>a+(+it.qty||0),0);
     return `<div style="background:var(--wh);border:1px solid var(--inf);border-left:4px solid var(--inf);border-radius:var(--rl);padding:.75rem .85rem">
-      <div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap">
+      <div onclick="remTogDet('${o.id}')" title="Mostrar u ocultar el detalle del pedido" style="display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none">
         <span style="font-size:13.5px;font-weight:800;color:var(--inf)">${o.remNum?('Código '+_esc(o.remNum)):'A distancia'}</span>
         <span style="flex:1"></span>
-        <span style="font-size:10px;color:var(--ts)"><i class="ti ti-clock" style="font-size:9px"></i> ${elapsed(o.time||Date.now())}</span>
+        <span style="font-size:10px;color:var(--ts);white-space:nowrap"><i class="ti ti-clock" style="font-size:9px"></i> ${elapsed(o.time||Date.now())}</span>
+        <i id="remFle-${o.id}" class="ti ti-chevron-down" style="font-size:18px;color:var(--inf);transition:transform .18s;flex-shrink:0;${abierto?'transform:rotate(180deg)':''}"></i>
       </div>
       <div style="margin-top:5px;background:var(--cr);border:1px solid var(--br);border-radius:var(--r);padding:6px 8px">
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
@@ -14414,6 +14431,7 @@ function renderRemOrders(){
           <span style="font-size:11.5px;color:var(--tm)">Retiro: ${_remCuandoHTML(o)}</span>
         </div>
       </div>
+      <div id="remDet-${o.id}" style="${abierto?'':'display:none'}">
       <div style="margin-top:5px;border-top:1px dashed var(--br);padding-top:5px">
         ${(o.items||[]).map(it=>`<div style="font-size:11px;color:var(--ts);padding:2px 0">
           <div style="display:flex;justify-content:space-between;gap:6px">
@@ -14448,6 +14466,8 @@ function renderRemOrders(){
         <button onclick="cobrarRemoto('${o.id}')" style="flex:2;padding:9px;background:var(--ok);color:#fff;border:none;border-radius:var(--r);font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:5px"><i class="ti ti-receipt" style="font-size:13px"></i> Cobrar</button>
         <button onclick="eliminarRemoto('${o.id}')" title="Eliminar sin cobrar" style="padding:9px 11px;background:transparent;color:var(--er);border:1.5px solid var(--er);border-radius:var(--r);font-size:12px;font-weight:700;cursor:pointer"><i class="ti ti-trash" style="font-size:13px"></i></button>
       </div>
+      </div>
+      <div id="remPie-${o.id}" onclick="remTogDet('${o.id}')" style="margin-top:6px;border-top:1px dashed var(--br);padding-top:6px;font-size:11px;color:var(--ts);cursor:pointer;${abierto?'display:none':'display:flex'};align-items:center;gap:5px"><i class="ti ti-chevron-down" style="font-size:13px;color:var(--inf)"></i> Ver ${nArt} producto${nArt===1?'':'s'}, el total y los botones</div>
     </div>`;
   }).join('')+'</div>';
 }
