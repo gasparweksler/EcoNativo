@@ -1461,7 +1461,7 @@ function _unpaidItems(o){
 }
 /* Total NETO de la venta = subtotal, menos el descuento y menos el haber del cliente usado
    (es el dinero que realmente entró; de aquí salen estadísticas, informes, Excel y caja). */
-function oNet(o){return Math.max(0,oTotal(o)-((o&&o.discount)||0)-((o&&o.haber)||0))}
+function oNet(o){return Math.max(0,oTotal(o)-((o&&o.discount)||0)-((o&&o.haber)||0)-((o&&o.epDesc)||0))}
 function openMod(id){$(id).classList.add('open')}
 function closeMod(id){$(id).classList.remove('open')}
 
@@ -2823,6 +2823,14 @@ function cobrarYCerrar(){
           <button onclick="aplicarDescuento(${sub})" style="flex:2;padding:7px;border:none;background:var(--ok);color:#fff;border-radius:6px;cursor:pointer;font-size:12px;font-weight:700">Aplicar descuento</button>
         </div>
       </div>
+      <div class="dir" style="align-items:center;margin-top:6px">
+        <span style="color:var(--ts)"><i class="ti ti-leaf" style="color:var(--ok);font-size:12px"></i> Eco puntos</span>
+        <div style="display:flex;align-items:center;gap:6px">
+          <span id="cobrarEpAmt" style="font-size:12px;color:var(--ok);font-weight:700">−${fmt(0)}</span>
+          <button onclick="epCobroPanel()" style="padding:3px 9px;border:1px solid var(--ok);background:transparent;color:var(--ok);border-radius:20px;cursor:pointer;font-size:10px;font-weight:600;white-space:nowrap">Ver / canjear</button>
+        </div>
+      </div>
+      <div id="epCobroPanel" style="display:none;background:var(--cr);border-radius:var(--r);padding:9px 11px;margin-top:6px"></div>
       ${esMesa?`<div class="dir" style="align-items:center;margin-top:6px">
         <span style="color:var(--ts)">Propina</span>
         <div style="display:flex;align-items:center;gap:5px">
@@ -2857,6 +2865,7 @@ function cobrarYCerrar(){
   window._cobrarPago='efectivo';
   window._cobrarSub=sub;
   window._cobrarHaberMax=_hbMax;window._cobrarHaber=_hbUso;   /* haber en dinero aplicado */
+  _epCobroReset();                                            /* nada canjeado al abrir */
   window._cobrarTipMode='pct';
   window._cobrarTip=defaultTip;
   window._cobrarDiscount=_dMesaPend;window._cobrarDiscInfo=_dMesaPend>0?((o.splitDisc&&o.splitDisc.info?o.splitDisc.info+' de la mesa':'Descuento de mesa')):'';window._cobrarDiscMode='pct';
@@ -2875,7 +2884,7 @@ function setDescMode(mode,sub){
 }
 /* Base del descuento: lo que queda por pagar DESPUÉS de usar el haber del cliente
    (primero se descuenta su crédito y el descuento se calcula sobre el resto). */
-function _cobrarDescBase(sub){ return Math.max(0,(+sub||0)-(window._cobrarHaber||0)); }
+function _cobrarDescBase(sub){ return Math.max(0,(+sub||0)-(window._cobrarHaber||0)-(window._cobrarEpMonto||0)); }
 /* Calcula el monto de descuento a partir del input, validando límites */
 function _calcDescuento(sub){
   const base=_cobrarDescBase(sub);
@@ -2929,6 +2938,7 @@ function quitarDescuento(sub){
 function _syncCobrarTotals(sub){
   const disc=window._cobrarDiscount||0;
   if($('cobrarDescAmt'))$('cobrarDescAmt').textContent='−'+fmt(disc);
+  if($('cobrarEpAmt'))$('cobrarEpAmt').textContent='−'+fmt(window._cobrarEpMonto||0);
   /* Recalcular la propina en % sobre el nuevo subtotal (con descuento).
      En modo monto fijo, cobrarUpdateTip mantiene el valor ingresado. */
   if($('cobrarTipPct'))cobrarUpdateTip(sub);
@@ -2979,7 +2989,7 @@ function setCobrarPago(pago,el){
 }
 /* Total actual del modal de cobro = (subtotal − haber del cliente − descuento) + propina */
 function _cobrarTotalNow(){
-  return Math.max(0,(window._cobrarSub||0)-(window._cobrarHaber||0)-(window._cobrarDiscount||0))+(window._cobrarTip||0);
+  return Math.max(0,(window._cobrarSub||0)-(window._cobrarHaber||0)-(window._cobrarEpMonto||0)-(window._cobrarDiscount||0))+(window._cobrarTip||0);
 }
 /* Detalle según método: efectivo (vuelto) o mixto (tarjeta+efectivo con "falta") */
 function _renderCobrarDetail(){
@@ -3042,8 +3052,19 @@ function confirmarCobro(oid,sub){
      en su saldo ahora mismo, por si se usó en otro equipo), y el descuento va sobre el resto. */
   const hab=(window._cobrarHaber||0)>0?_haberUsarDinero(o,Math.min(window._cobrarHaber||0,sub),'C-'+o.id,'Pago de '+lugar):0;
   o.haber=hab;o.haberInfo=hab>0?fmt(hab):'';
-  const disc=Math.max(0,Math.min(window._cobrarDiscount||0,sub-hab)); /* nunca mayor a lo que se paga */
-  const netSub=sub-hab-disc;
+  /* ECO PUNTOS: los productos que el socio paga con puntos quedan en $0. Se
+     vuelve a comprobar el saldo AHORA, por si se gastó en otro equipo. */
+  const _ep=_epCobroValidar(o);
+  if(!_ep.ok){
+    showToast(_ep.err,'del');
+    _epCobroReset(); try{renderEpCobro();}catch(e){}
+    _syncCobrarTotals(sub);
+    return;
+  }
+  const epd=Math.max(0,Math.min(_ep.monto||0,sub-hab));
+  o.epDesc=epd; o.epPts=_ep.pts||0; o.epDescInfo=epd>0?((_ep.pts||0)+' Eco puntos'):'';
+  const disc=Math.max(0,Math.min(window._cobrarDiscount||0,sub-hab-epd)); /* nunca mayor a lo que se paga */
+  const netSub=sub-hab-epd-disc;
   const total=netSub+tip;
   /* Guardar el descuento en el pedido para historial/estadísticas/Excel */
   o.discount=disc;o.discountInfo=disc>0?(window._cobrarDiscInfo||fmt(disc)):'';
@@ -3054,6 +3075,7 @@ function confirmarCobro(oid,sub){
     _normOrder(o);o.closedUids=o.items.map(i=>i.uid); /* productos que SÍ entran en este cobro */
     o.tip=tip;o.pago='mixto';o.status='closed';o.closedAt=Date.now();
     o.pagoMix={tarjeta:card,efectivo:Math.max(0,total-card)}; /* desglose real del cobro (para el Excel) */
+    _epCobroEscribir(o);                                    /* ahora sí: se descuentan los puntos del canje */
     closedSales.push({...o,items:_saleItemsFor(o,sub)}); /* solo lo pendiente: lo ya pagado en la división ya tiene su propia venta */
     _epAcreditarVenta(closedSales[closedSales.length-1]);   /* Eco puntos (idempotente por el id de la venta) */
     if(card>0)addCajaMov(Math.min(card,total),'tarjeta',lugar+' (mixto)');
@@ -3061,6 +3083,7 @@ function confirmarCobro(oid,sub){
   }else{
   _normOrder(o);o.closedUids=o.items.map(i=>i.uid); /* productos que SÍ entran en este cobro */
   o.tip=tip;o.pago=pago;o.status='closed';o.closedAt=Date.now();
+  _epCobroEscribir(o);                                  /* ahora sí: se descuentan los puntos del canje */
   closedSales.push({...o,items:_saleItemsFor(o,sub)}); /* solo lo pendiente: lo ya pagado en la división ya tiene su propia venta */
   _epAcreditarVenta(closedSales[closedSales.length-1]);   /* Eco puntos (idempotente por el id de la venta) */
   /* Stock ya se descontó al enviar a cocina (order.stockDescontado) — NO descontar de nuevo al cobrar */
@@ -3080,7 +3103,7 @@ function confirmarCobro(oid,sub){
   {const _bct=$('btnChangeTable');if(_bct)_bct.style.display='none';}
   const ma=$('mesaActions');if(ma)ma.style.display='none';
   cart=[];isMC=false;cTable=null;currentAccountId=null;
-  showToast((_lugarDe(o))+' cobrada · '+fmt(total)+(hab>0?' (haber −'+fmt(hab)+')':'')+(disc>0?' (desc. −'+fmt(disc)+')':''),'ok');
+  showToast((_lugarDe(o))+' cobrada · '+fmt(total)+(hab>0?' (haber −'+fmt(hab)+')':'')+(epd>0?' (canje −'+fmt(epd)+' con '+(_ep.pts||0)+' pts)':'')+(disc>0?' (desc. −'+fmt(disc)+')':''),'ok');
   updateOCBadge();renderDashboard();renderTables();broadcastState();
   goPage('tables');
 }
@@ -4946,7 +4969,7 @@ function _epCanjes(c){
   movs.forEach(m=>{ if(m&&m.tipo==='canje')out.push({id:m.canje||String(m.ref).slice(3),mov:m}); });
   return out.map(x=>{
     const ent=_epBuscarMov(c,'CJE-'+x.id), anu=_epBuscarMov(c,'CJA-'+x.id);
-    return {id:x.id,prod:x.mov.prod||'',pts:Math.round(+x.mov.pts||0),ts:x.mov.ts||0,
+    return {id:x.id,prod:x.mov.prod||'',pts:Math.round(+x.mov.pts||0),ts:x.mov.ts||0,enPedido:!!x.mov.enPedido,
             por:x.mov.por||'',entregaTs:ent?(ent.ts||0):0,entregaPor:ent?(ent.por||''):'',
             anulaTs:anu?(anu.ts||0):0,anulaPor:anu?(anu.por||''):'',motivo:anu?(anu.motivo||''):'',
             estado:anu?'anulado':(ent?'entregado':'pendiente')};
@@ -5349,7 +5372,7 @@ function epAnularCanje(cid,canjeId){
   if(!ok){ showToast('Ese canje ya se había anulado en otro equipo','del'); renderEpCanje(); return; }
   /* Si ya se había entregado, el producto salió de verdad: se pregunta si
      además corresponde devolverlo al inventario (p. ej. si se marcó por error). */
-  if(x.estado==='entregado'&&confirm('¿Devolver también «'+x.prod+'» al inventario?\n\nResponde Aceptar solo si el producto NO salió de verdad.')){
+  if(x.estado==='entregado'&&!x.enPedido&&confirm('¿Devolver también «'+x.prod+'» al inventario?\n\nResponde Aceptar solo si el producto NO salió de verdad.')){
     try{ reponerInventario([{name:x.prod,qty:1}]); }catch(e){ console.warn('[Eco puntos] inventario:',e&&e.message); }
   }
   showToast('Canje anulado · +'+x.pts+' puntos devueltos a '+c.name,'ok');
@@ -5550,6 +5573,264 @@ function epAsignarPorRut(){
   el.value=_rutFmt(v);
   epAsignarInfo();
 }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   PAGAR CON PUNTOS DENTRO DEL COBRO
+   Al cobrar una mesa se puede dejar en $0 un producto que YA está en el pedido
+   y pagarlo con los Eco puntos del socio.
+   Dos cuidados que no son evidentes:
+   · El inventario NO se vuelve a descontar: el producto entró al pedido por el
+     camino de siempre y su stock ya salió. Por eso el canje queda marcado
+     `enPedido` y la anulación no ofrece reponerlo.
+   · El monto canjeado NO cuenta como venta: se guarda en `o.epDesc` y `oNet`
+     lo resta, igual que el haber. Así la caja, las estadísticas y el Excel
+     muestran lo que realmente entró, y el producto regalado tampoco genera
+     puntos nuevos.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* El socio de un pedido: el cliente asignado, el de la mesa, o el del RUT que
+   vino en un pedido a distancia. */
+function _epClienteDePedido(o){
+  if(!o)return null;
+  let cid=o.clientId||null;
+  if(!cid&&o.tableId){ const t=getTable(o.tableId); cid=t&&t.clientId; }
+  let c=cid?_epCli(cid):null;
+  if(!c&&_rutValido(o.rut))c=_epCliPorRut(o.rut);
+  return c;
+}
+
+/* Puntos que sumaría un cobro de `monto`, contando el remanente que el socio ya
+   tiene guardado a la tasa vigente. No modifica nada: es solo una proyección. */
+function _epGanaria(c,monto){
+  const m=Math.max(0,Math.round(+monto||0)); if(!c||m<=0)return 0;
+  const cfg=_epCfg(), q=_epCuenta(c);
+  const g=(q.remDet||[]).find(x=>x.porCada===cfg.porCada&&x.ptos===cfg.ptos);
+  const rem=g?Math.max(0,Math.round(+g.rem||0)):0;
+  return Math.floor((rem+m)/cfg.porCada)*cfg.ptos;
+}
+
+/* Líneas del pedido que además son un premio activo, con lo que queda por pagar. */
+function _epCanjeablesEn(o){
+  if(!o||!Array.isArray(o.items))return [];
+  const prem={}; _epPremios(true).forEach(p=>{ prem[String(p.name).toLowerCase()]=p; });
+  const out=[];
+  o.items.forEach(it=>{
+    if(!it)return;
+    const p=prem[String(it.name||'').toLowerCase()]; if(!p)return;
+    const pend=_pendQtyOf(o,it); if(pend<=0)return;
+    out.push({uid:it.uid,name:it.name,price:Math.max(0,+it.price||0),
+              pts:Math.max(1,Math.round(+p.ptos||1)),pend:pend});
+  });
+  return out;
+}
+
+function _epCobroReset(){ window._cobrarEpSel={}; window._cobrarEpMonto=0; window._cobrarEpPts=0; }
+
+/* Recalcula lo elegido contra el pedido de verdad (nunca contra lo que quedó en
+   pantalla): si una línea cambió o ya se pagó, lo elegido se recorta solo. */
+function _epCobroCalc(o){
+  const sel=window._cobrarEpSel||{}; let monto=0,pts=0; const det=[];
+  _epCanjeablesEn(o).forEach(l=>{
+    const n=Math.min(Math.max(0,Math.round(+sel[l.uid]||0)),l.pend);
+    if(n>0){ monto+=n*l.price; pts+=n*l.pts; det.push({uid:l.uid,name:l.name,n:n,pts:l.pts,monto:n*l.price}); }
+  });
+  window._cobrarEpMonto=monto; window._cobrarEpPts=pts;
+  return {monto:monto,pts:pts,det:det};
+}
+
+/* Cuántas unidades más de esta línea alcanzan los puntos que le quedan */
+function _epCobroTope(o,l,r){
+  const c=_epClienteDePedido(o); if(!c)return 0;
+  const libres=Math.max(0,_epSaldo(c)-(r.pts-(r.det.find(d=>d.uid===l.uid)?r.det.find(d=>d.uid===l.uid).n*l.pts:0)));
+  return Math.min(l.pend,Math.floor(libres/l.pts));
+}
+
+function epCobroPanel(){
+  const p=$('epCobroPanel'); if(!p)return;
+  const abierto=p.style.display!=='none';
+  p.style.display=abierto?'none':'block';
+  if(!abierto)renderEpCobro();
+}
+
+function epCobroSet(uid,delta){
+  const o=currentAccountId?getOrder(currentAccountId):null; const oo=o||window._mcOrder; if(!oo)return;
+  const sel=window._cobrarEpSel||(window._cobrarEpSel={});
+  const r=_epCobroCalc(oo);
+  const l=_epCanjeablesEn(oo).find(x=>x.uid===uid); if(!l)return;
+  const actual=Math.min(Math.max(0,Math.round(+sel[uid]||0)),l.pend);
+  const tope=_epCobroTope(oo,l,r);
+  const nuevo=Math.max(0,Math.min(tope,actual+delta));
+  if(nuevo===actual){
+    if(delta>0&&actual>=l.pend)showToast('No hay más unidades de «'+l.name+'» en esta cuenta','del');
+    else if(delta>0)showToast('No alcanzan los Eco puntos para otra unidad','del');
+    return;
+  }
+  sel[uid]=nuevo;
+  _epCobroCalc(oo);
+  renderEpCobro();
+  _syncCobrarTotals(window._cobrarSub||0);
+  previewDescuento(window._cobrarSub||0);
+}
+
+function renderEpCobro(){
+  const cont=$('epCobroPanel'); if(!cont)return;
+  const o=(currentAccountId?getOrder(currentAccountId):null)||window._mcOrder;
+  if(!o){ cont.innerHTML=''; return; }
+  const c=_epClienteDePedido(o);
+  const F='font-size:11px;color:var(--ts)';
+  if(!c){
+    cont.innerHTML='<div style="'+F+';line-height:1.5">Esta cuenta no tiene un socio del Círculo asignado, así que no acumula ni canjea Eco puntos.'
+      +'<br>Para que acumule: cierra esta ventana y asigna el cliente a la mesa (ahí puedes buscarlo por su RUT).</div>';
+    return;
+  }
+  const r=_epCobroCalc(o);
+  const saldo=_epSaldo(c), quedan=Math.max(0,saldo-r.pts);
+  const sub=Math.max(0,(window._cobrarSub||0)-(window._cobrarHaber||0)-r.monto-(window._cobrarDiscount||0));
+  const gana=_epGanaria(c,sub+(window._cobrarTip||0));
+  const lineas=_epCanjeablesEn(o);
+  let h='<div class="dir" style="font-weight:700;font-size:12px;margin-bottom:2px"><span>'+_esc(c.name)+'</span>'
+      +'<span style="color:var(--ok)">'+saldo+' Eco puntos</span></div>';
+  h+='<div class="dir" style="'+F+'"><span>Sumará con este cobro</span><span style="color:var(--ok);font-weight:700">+'+gana+'</span></div>';
+  if(r.pts>0)h+='<div class="dir" style="'+F+'"><span>Usando en canjes</span><span style="color:var(--er);font-weight:700">−'+r.pts+'</span></div>';
+  h+='<div class="dir" style="'+F+'"><span>Le quedarían</span><span style="font-weight:700">'+(quedan+gana)+'</span></div>';
+
+  if(lineas.length){
+    h+='<div style="border-top:1px dashed var(--br);margin:7px 0 5px;padding-top:6px;font-size:10px;color:var(--ts);font-weight:700;letter-spacing:.3px">PAGAR CON PUNTOS</div>';
+    lineas.forEach(function(l){
+      const n=Math.min(Math.max(0,Math.round(+(window._cobrarEpSel||{})[l.uid]||0)),l.pend);
+      const tope=_epCobroTope(o,l,r);
+      h+='<div class="dir" style="align-items:center;margin-top:4px">'
+        +'<span style="font-size:11.5px">'+_esc(l.name)+' <span style="'+F+'">'+fmt(l.price)+' · '+l.pts+' pts c/u</span></span>'
+        +'<div style="display:flex;align-items:center;gap:5px">'
+        +'<button onclick="epCobroSet(\''+l.uid+'\',-1)" '+(n<=0?'disabled':'')+' style="width:24px;height:24px;border:1px solid var(--br);background:transparent;color:var(--ts);border-radius:6px;cursor:pointer;font-size:14px;line-height:1;opacity:'+(n<=0?'.4':'1')+'">−</button>'
+        +'<span style="min-width:34px;text-align:center;font-weight:700;font-size:12px;color:'+(n>0?'var(--ok)':'var(--ts)')+'">'+n+'/'+l.pend+'</span>'
+        +'<button onclick="epCobroSet(\''+l.uid+'\',1)" '+(n>=tope?'disabled':'')+' style="width:24px;height:24px;border:1px solid var(--ok);background:transparent;color:var(--ok);border-radius:6px;cursor:pointer;font-size:14px;line-height:1;opacity:'+(n>=tope?'.4':'1')+'">+</button>'
+        +'</div></div>';
+    });
+    if(r.monto>0)h+='<div style="'+F+';text-align:right;margin-top:5px">Quedan en $0: <b style="color:var(--ok)">'+fmt(r.monto)+'</b> · usando <b>'+r.pts+' pts</b></div>';
+  }else{
+    h+='<div style="'+F+';margin-top:7px;border-top:1px dashed var(--br);padding-top:6px">En esta cuenta no hay ningún producto de la lista de canje.</div>';
+  }
+
+  const otros=_epPremios(true).filter(function(p){ return !lineas.some(function(l){ return String(l.name).toLowerCase()===String(p.name).toLowerCase(); }); });
+  if(otros.length){
+    h+='<div style="border-top:1px dashed var(--br);margin:7px 0 5px;padding-top:6px;font-size:10px;color:var(--ts);font-weight:700;letter-spacing:.3px">TAMBIÉN PUEDE CANJEAR</div>';
+    otros.forEach(function(p){
+      const falta=Math.max(0,Math.round(+p.ptos||0)-saldo);
+      h+='<div class="dir" style="'+F+'"><span>'+_esc(p.name)+'</span><span style="'+(falta>0?'color:var(--ts)':'color:var(--ok);font-weight:700')+'">'
+        +Math.round(+p.ptos||0)+' pts'+(falta>0?' · faltan '+falta:' ✓')+'</span></div>';
+    });
+    h+='<div style="'+F+';margin-top:4px;opacity:.85">Para canjear uno de estos, agrégalo a la cuenta y vuelve aquí.</div>';
+  }
+  cont.innerHTML=h;
+}
+
+/* COMPROBAR (no escribe nada): ¿alcanzan los puntos AHORA? Pudieron gastarse en
+   otro equipo entre que se eligió el canje y se apretó Confirmar. */
+function _epCobroValidar(o){
+  const r=_epCobroCalc(o);
+  if(r.pts<=0)return {ok:true,monto:0,pts:0,det:[]};
+  const c=_epClienteDePedido(o);
+  if(!c)return {ok:false,err:'Esta cuenta ya no tiene un socio asignado'};
+  const disp=_epSaldo(c);
+  if(disp<r.pts)return {ok:false,err:'No alcanzan los Eco puntos: quedan '+disp+' y el canje usa '+r.pts};
+  return {ok:true,monto:r.monto,pts:r.pts,det:r.det,cliente:c.name};
+}
+/* ESCRIBIR: se llama SOLO cuando el cobro ya pasó todas las comprobaciones y la
+   venta se va a registrar. Así, si el cobro se cae antes (por ejemplo un pago
+   mixto que no cubre el total) y el cajero cancela, los puntos siguen intactos.
+   Las referencias se deducen del pedido y de la línea, así que volver a
+   confirmar nunca descuenta dos veces. */
+function _epCobroEscribir(o){
+  const r=_epCobroCalc(o); if(r.pts<=0)return 0;
+  const c=_epClienteDePedido(o); if(!c)return 0;
+  r.det.forEach(function(d){
+    for(let k=0;k<d.n;k++){
+      const id='P'+o.id+'-'+d.uid+'-'+k;
+      _epMov(c,{ref:'CJ-'+id,tipo:'canje',canje:id,pts:d.pts,prod:d.name,oid:o.id,enPedido:true,por:cUser||''});
+      _epMov(c,{ref:'CJE-'+id,tipo:'entrega',canje:id,prod:d.name,pts:0,oid:o.id,enPedido:true,por:cUser||''});
+    }
+  });
+  return r.pts;
+}
+
+
+/* ════════════════════════════════════════════════════════════════════════════
+   «UNIRME AL CÍRCULO» DESDE EL TELÉFONO DEL CLIENTE
+   La página pública NO lee la lista de clientes (nunca debe poder), así que no
+   puede comprobar si un RUT ya existe. Lo que hace es dejar una SOLICITUD en su
+   propia fila `rclient:<rut>`, igual que un pedido deja la suya, y es la app
+   del local la que crea la ficha.
+   · El id de la ficha se DEDUCE del RUT (`SOC-<rut>`), así que si dos equipos
+     ingresan la misma solicitud a la vez sale UNA sola ficha, no dos.
+   · Si ya existe una ficha con ese RUT no se crea nada: a lo más se completa el
+     teléfono si estaba vacío.
+   ══════════════════════════════════════════════════════════════════════════ */
+const RC_PREFIJO='rclient:';
+function _rcIdDe(rut){ return 'SOC-'+_rutNorm(rut); }
+
+/* Crea la ficha desde una solicitud del teléfono. Devuelve 'nuevo', 'existe' o null. */
+function _rcIngestar(key,p){
+  if(!p||typeof p!=='object')return null;
+  const rut=_rutNorm(p.rut);
+  if(!_rutValido(rut))return null;
+  const ya=_epCliPorRut(rut);
+  if(ya){
+    /* No se duplica la ficha. Solo se rellena el teléfono si faltaba. */
+    const fono=String(p.fono||'').replace(/[^0-9]/g,'').slice(0,9);
+    if(fono&&!String(ya.phone||'').trim()){ ya.phone=fono; return 'existe'; }
+    return 'existe';
+  }
+  const nombre=String(p.nombre||'').trim().slice(0,60)||('Socio '+_rutFmt(rut));
+  const c={id:_rcIdDe(rut),name:nombre,rut:rut,
+    phone:String(p.fono||'').replace(/[^0-9]/g,'').slice(0,9),
+    email:String(p.email||'').trim().slice(0,80),
+    notes:'Se inscribió en el Círculo desde el menú en línea',
+    history:[],pendings:[],totalSpent:0,haberMovs:[],epMovs:[]};
+  if(clients.some(function(x){ return x&&x.id===c.id; }))return 'existe';
+  clients.push(c);
+  return 'nuevo';
+}
+
+/* Lo consultan el administrador Y el garzón: los dos usan la sección Clientes,
+   y si solo mirara el administrador una inscripción quedaría esperando hasta
+   que él abriera la app. Es una consulta chica y no suena. */
+function _rcPuedeVer(){ return cRole==='admin'||cRole==='waiter'; }
+let _rcPollBusy=false;
+async function _rcBuscarNuevos(){
+  if(_rcPollBusy||!_rcPuedeVer())return 0;
+  _rcPollBusy=true;
+  let nuevos=0;
+  try{
+    if(!_sb){await initSupabase();}
+    if(!_sb)return 0;
+    const {data,error}=await _sb.from('econativo_state')
+      .select('key,payload').like('key',RC_PREFIJO+'%').eq('payload->>estado','nuevo').limit(40);
+    if(error)throw error;
+    const filas=data||[];
+    if(!filas.length)return 0;
+    filas.forEach(function(r){ try{ if(_rcIngestar(r.key,r.payload)==='nuevo')nuevos++; }catch(e){} });
+    if(nuevos>0){
+      broadcastState();
+      showToast(nuevos===1?'Nuevo socio del Círculo inscrito desde el menú en línea':(nuevos+' socios nuevos del Círculo'),'ok');
+      if(typeof renderClients==='function')renderClients();
+      _refreshActiveView();
+    }
+    /* La fila se marca como tomada (no se borra: queda de respaldo). */
+    setTimeout(function(){ filas.forEach(function(r){ _rcMarcarTomado(r); }); },2000);
+  }catch(e){ console.warn('[Círculo] no se pudieron leer las inscripciones:',e&&e.message); }
+  finally{ _rcPollBusy=false; }
+  return nuevos;
+}
+async function _rcMarcarTomado(r){
+  try{
+    if(!_sb||!r||!r.key)return;
+    const p=Object.assign({},r.payload||{},{estado:'tomado',tomadoTs:Date.now()});
+    await _sb.from('econativo_state').update({payload:p,updated_at:new Date().toISOString()})
+      .eq('key',r.key).eq('payload->>estado','nuevo');
+  }catch(e){}
+}
+
 function epAsignarInfo(){
   const info=$('assignRutInfo'), sel=$('assignClientSel'); if(!info||!sel)return;
   const c=_epCli(sel.value);
@@ -9922,14 +10203,14 @@ function _buildExcel(rng,sales,books){
 
   /* ── Hoja «Ventas detalle» (una fila por cobro + fila de TOTALES para cuadrar) ── */
   const ordenadas=[...sales].sort((a,b)=>_saleTs(a)-_saleTs(b));
-  const dHead=['Fecha y hora','Día','Tipo','Mesa','Garzón','Cliente','Productos','Unidades','Venta bruta','Descuento','Haber usado','Venta neta','Propina','Total cobrado','Método de pago','Detalle del pago','ID del cobro','Parte del pedido'];
+  const dHead=['Fecha y hora','Día','Tipo','Mesa','Garzón','Cliente','Productos','Unidades','Venta bruta','Descuento','Haber usado','Canje Eco puntos','Venta neta','Propina','Total cobrado','Método de pago','Detalle del pago','ID del cobro','Parte del pedido'];
   const dRows=ordenadas.map(s=>{
     const uds=(s.items||[]).reduce((n,i)=>n+(+((i&&i.qty))||0),0);
     const mix=s.pagoMix?('Tarjeta '+fmt(s.pagoMix.tarjeta||0)+' + Efectivo '+fmt(s.pagoMix.efectivo||0)):(s.discountInfo||'');
     return [_xlDate(_saleTs(s)),_xlDay(_saleTs(s)),
       s.type==='mesa'?'Mesa':(s.type==='remoto'?'A distancia':'Mostrador'),s.type==='remoto'?(s.remNum?('#'+s.remNum):''):(s.tableId||''),s.waiter||'',s.clientName||'',
       (s.items||[]).map(i=>i.name+(i.qty>1?' ×'+i.qty:'')).join('; '),uds,
-      oTotal(s),(s.discount||0),(s.haber||0),oNet(s),(s.tip||0),oNet(s)+(s.tip||0),
+      oTotal(s),(s.discount||0),(s.haber||0),(s.epDesc||0),oNet(s),(s.tip||0),oNet(s)+(s.tip||0),
       NOM[MET.indexOf(s.pago)>=0?s.pago:'otros'],mix,s.id||'',s.splitOf||''];
   });
   dRows.push(['TOTALES','','','','','','',dRows.reduce((n,r)=>n+(+r[7]||0),0),bruto,desc,haber,neto,tips,cobrado,'','','','']);
@@ -13267,6 +13548,10 @@ function _coNormalizar(c){
      del cliente ve EXACTAMENTE la misma lista y los mismos números que la app. */
   out.ings={}; ING_CATS.forEach(k=>{ const src=(c&&c.ings&&Array.isArray(c.ings[k]))?c.ings[k]:[]; out.ings[k]=src.map(x=>String(x||'').trim().slice(0,40)).filter(Boolean).slice(0,80); });
   out.agotados=((c&&c.agotados)||[]).map(x=>String(x||'').trim()).filter(Boolean).slice(0,120);
+  /* Equivalencia del Círculo EcoNativo: SOLO los dos números de la conversión.
+     Nunca viajan clientes, saldos ni premios en esta fila, que es pública. */
+  const _e=(c&&c.eco)||{};
+  out.eco={porCada:Math.max(1,Math.round(+_e.porCada||0)||1000),ptos:Math.max(1,Math.round(+_e.ptos||0)||1)};
   const r=(c&&c.reglas)||{};
   out.reglas={
     pzInc:(r.pzInc!=null?Math.max(0,parseInt(r.pzInc,10)||0):PIZZA_INC),
@@ -13340,6 +13625,8 @@ async function cargarCartaOnline(silencioso){
     /* Si se dedujo la personalización de algún producto antiguo, se vuelve a
        publicar UNA vez para que el teléfono del cliente también la vea.
        Solo escribe el administrador. */
+    { const _c=_epCfg(), _p=(cartaOnline&&cartaOnline.eco)||{};
+      if(_p.porCada!==_c.porCada||_p.ptos!==_c.ptos)_coDedujo=true; }
     if(_coDedujo&&cRole==='admin'){ _coDedujo=false; guardarCartaOnline(); }
     if(!silencioso&&document.querySelector('.page.active')&&document.querySelector('.page.active').id==='page-cartaonline')renderCartaOnline();
     return true;
@@ -13350,6 +13637,7 @@ async function guardarCartaOnline(){
     if(!_sb){await initSupabase();}
     if(!_sb){showToast('Sin conexión: el menú en línea no se guardó','del');return false;}
     _coRefrescarIngredientes();
+    { const _c=_epCfg(); cartaOnline.eco={porCada:_c.porCada,ptos:_c.ptos}; }
     cartaOnline=_coNormalizar(cartaOnline);
     cartaOnline.updated=Date.now();
     const payload=Object.assign({},cartaOnline,{src:_deviceId});
@@ -14305,7 +14593,9 @@ function imprimirRemQR(){
    bandeja y los avisos. Más seguido mientras se mira la vista de Mesas. */
 setInterval(()=>{
   try{
-    if(!_remPuedeVer())return;
+    /* Las inscripciones al Círculo las recoge también el garzón */
+    if(_rcPuedeVer()&&(_remTick%4)===0)_rcBuscarNuevos();
+    if(!_remPuedeVer()){ _remTick++; return; }
     _remTick++;
     const ap=document.querySelector('.page.active');
     const enMesas=!!(ap&&ap.id==='page-tables');
@@ -14321,7 +14611,7 @@ setInterval(()=>{
   }catch(e){}
 },6000);
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden)setTimeout(()=>{ try{_remBuscarNuevos();}catch(e){} },300); });
-setTimeout(()=>{ try{ if(_remPuedeVer()){cargarCartaOnline(true);_remBuscarNuevos();} }catch(e){} },7000);
+setTimeout(()=>{ try{ if(_remPuedeVer()){cargarCartaOnline(true);_remBuscarNuevos();} if(_rcPuedeVer())_rcBuscarNuevos(); }catch(e){} },7000);
 
 /* Cronómetros de Cocina (hh:mm:ss) — actualizan cada segundo solo lo que está corriendo.
    Solo tocan el texto del span (no re-renderizan) y usan marcas de tiempo persistentes
