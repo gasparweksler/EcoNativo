@@ -744,7 +744,18 @@ body.dark .info-note b{color:#7fb0e0}
             <button id="resetClientsBtn" style="display:none;padding:5px 10px;border:1px solid var(--er);color:var(--er);background:transparent;border-radius:20px;cursor:pointer;font-size:11px;font-weight:600" onclick="resetAllClientHistory()"><i class="ti ti-refresh" style="font-size:11px;vertical-align:-1px" aria-hidden="true"></i> Reset historial</button>
           </div>
         </div>
+        <div class="form-item" style="margin-bottom:.5rem"><input type="text" id="cliBuscaInput" placeholder="Buscar por nombre, teléfono o RUT…" oninput="cliBuscar(this.value)" autocomplete="off"></div>
+        <div id="cliAvisoRut"></div>
         <div id="clientsList"></div>
+      </div>
+
+      <!-- ECO PUNTOS · CÍRCULO ECONATIVO (solo administrador) -->
+      <div class="page" id="page-ecopuntos">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.8rem;flex-wrap:wrap;gap:6px">
+          <div class="pt" style="margin-bottom:0">Eco puntos</div>
+          <div style="font-size:11px;color:var(--ts);font-weight:600"><i class="ti ti-leaf" style="color:var(--ok);font-size:12px;vertical-align:-2px"></i> Círculo EcoNativo</div>
+        </div>
+        <div id="ecoPuntosContent"></div>
       </div>
 
       <!-- CAJA -->
@@ -1093,6 +1104,7 @@ body.dark .info-note b{color:#7fb0e0}
 
 <div class="ov" id="addClientModal"><div class="mb">
   <h3>Nuevo cliente</h3>
+  <div class="form-item"><label>RUT * <span style="font-size:10px;color:var(--ts);font-weight:400">— identifica al socio del Círculo EcoNativo</span></label><input type="text" id="cliRut" maxlength="13" inputmode="text" autocomplete="off" placeholder="12.345.678-9" onblur="_rutPintar(this)"></div>
   <div class="form-item"><label>Nombre *</label><input type="text" id="cliName" placeholder="Nombre completo"></div>
   <div class="form-item"><label>Teléfono</label><input type="text" id="cliPhone" placeholder="+56 9 ..."></div>
   <div class="form-item"><label>Email</label><input type="email" id="cliEmail"></div>
@@ -1102,6 +1114,29 @@ body.dark .info-note b{color:#7fb0e0}
 </div></div>
 
 <div class="ov" id="clientDetailModal"><div class="mb" id="clientDetailContent"></div></div>
+
+<!-- CÍRCULO ECONATIVO · inscribir o cambiar el RUT del socio -->
+<div class="ov" id="epRutModal"><div class="mb">
+  <h3 id="epRutTitulo"><i class="ti ti-leaf" style="color:var(--ok)"></i> Círculo EcoNativo</h3>
+  <input type="hidden" id="epRutCid">
+  <div class="form-item"><label>RUT del socio *</label><input type="text" id="epRutInput" maxlength="13" autocomplete="off" placeholder="12.345.678-9" onblur="_rutPintar(this)" onkeydown="if(event.key==='Enter')epGuardarRut()"></div>
+  <div id="epRutAviso" style="font-size:11.5px;color:var(--ts);line-height:1.5;margin-bottom:.3rem"></div>
+  <div class="ma"><button class="bs2" onclick="closeMod('epRutModal')">Cancelar</button><button class="bc2" onclick="epGuardarRut()">Guardar</button></div>
+</div></div>
+
+<!-- CÍRCULO ECONATIVO · ajuste manual de puntos (solo administrador) -->
+<div class="ov" id="epAjusteModal"><div class="mb">
+  <h3><i class="ti ti-adjustments" style="color:var(--bm)"></i> Ajustar Eco puntos</h3>
+  <input type="hidden" id="epAjCid">
+  <div style="font-size:12px;color:var(--ts);margin-bottom:.6rem"><b id="epAjNombre" style="color:var(--bd)"></b> · saldo actual: <b id="epAjSaldo" style="color:var(--ok)"></b></div>
+  <div class="form-item"><label>Puntos a sumar o restar *</label><input type="number" id="epAjPts" step="1" placeholder="Ej: 10 para sumar, -10 para restar"></div>
+  <div class="form-item"><label>Motivo *</label><input type="text" id="epAjMotivo" maxlength="160" autocomplete="off" placeholder="Ej: puntos de una compra que no se registró"></div>
+  <div style="font-size:11px;color:var(--ts);line-height:1.5;margin-bottom:.3rem">El saldo no se puede escribir a mano: todo ajuste queda como un <b>movimiento registrado</b> con su motivo, su fecha y quién lo hizo.</div>
+  <div class="ma"><button class="bs2" onclick="closeMod('epAjusteModal')">Cancelar</button><button class="bc2" onclick="epGuardarAjuste()">Registrar ajuste</button></div>
+</div></div>
+
+<!-- CÍRCULO ECONATIVO · canje de Eco puntos -->
+<div class="ov" id="epCanjeModal"><div class="mb" id="epCanjeContent" style="max-width:420px;width:100%"></div></div>
 
 <!-- HABER DEL CLIENTE — crédito a favor en productos (por categoría) y/o en dinero -->
 <div class="ov" id="haberModal"><div class="mb">
@@ -1266,7 +1301,15 @@ body.dark .info-note b{color:#7fb0e0}
 
 <div class="ov" id="assignClientModal"><div class="mb">
   <h3>Asignar cliente a la mesa</h3>
-  <div class="form-item"><label>Cliente</label><select id="assignClientSel" onchange="renderClientPendings()" style="width:100%;padding:9px 8px;border:1px solid var(--br);border-radius:var(--r);font-size:13px;background:var(--wh)"></select></div>
+  <!-- CÍRCULO ECONATIVO: identificar al socio escribiendo su RUT, sin buscarlo en la lista -->
+  <div class="form-item"><label>Buscar socio por su RUT <span style="font-size:10px;color:var(--ts);font-weight:400">— Círculo EcoNativo</span></label>
+    <div style="display:flex;gap:6px">
+      <input type="text" id="assignRut" maxlength="13" autocomplete="off" placeholder="12.345.678-9" style="flex:1" onblur="_rutPintar(this)" onkeydown="if(event.key===&#39;Enter&#39;){event.preventDefault();epAsignarPorRut();}">
+      <button onclick="epAsignarPorRut()" style="padding:9px 13px;border:1px solid var(--ok);background:transparent;color:var(--ok);border-radius:var(--r);cursor:pointer;font-size:12px;font-weight:700;white-space:nowrap"><i class="ti ti-search" style="font-size:12px;vertical-align:-1px"></i> Buscar</button>
+    </div>
+    <div id="assignRutInfo" style="font-size:11px;margin-top:5px;line-height:1.45;color:var(--ts)"></div>
+  </div>
+  <div class="form-item"><label>Cliente</label><select id="assignClientSel" onchange="renderClientPendings();epAsignarInfo()" style="width:100%;padding:9px 8px;border:1px solid var(--br);border-radius:var(--r);font-size:13px;background:var(--wh)"></select></div>
   <!-- Pendientes a entregar del cliente (pagados con anticipación) -->
   <div id="assignClientPendings"></div>
   <div class="ma"><button class="bs2" onclick="closeMod(&#39;assignClientModal&#39;)">Cancelar</button><button class="bc2" onclick="confirmAssignClient()">Asignar</button></div>
@@ -2098,7 +2141,7 @@ function setFontScale(dir){
 /* ── NAV ── */
 const TABS={
   waiter:[{id:'tables',label:'Mesas',icon:'ti-layout-grid'},{id:'order',label:'Pedido',icon:'ti-shopping-cart'},{id:'clients',label:'Clientes',icon:'ti-users'},{id:'catalogo',label:'Biblioteca',icon:'ti-library'},{id:'biblioteca',label:'Venta de Libros',icon:'ti-books'}],
-  admin:[{id:'dashboard',label:'Inicio',icon:'ti-home'},{id:'tables',label:'Mesas',icon:'ti-layout-grid'},{id:'order',label:'Pedido',icon:'ti-shopping-cart'},{id:'kitchen',label:'Cocina',icon:'ti-chef-hat'},{id:'clients',label:'Clientes',icon:'ti-users'},{id:'caja',label:'Caja',icon:'ti-cash'},{id:'stats',label:'Estadísticas',icon:'ti-chart-bar'},{id:'recipes',label:'Recetas',icon:'ti-tools-kitchen-2'},{id:'carta',label:'Carta',icon:'ti-book'},{id:'cartapdf',label:'Carta PDF',icon:'ti-qrcode'},{id:'cartaonline',label:'Menú en línea',icon:'ti-device-mobile'},{id:'inventory',label:'Inventario',icon:'ti-package'},{id:'catalogo',label:'Biblioteca',icon:'ti-library'},{id:'biblioteca',label:'Venta de Libros',icon:'ti-books'},{id:'staff',label:'Personal',icon:'ti-id-badge'}],
+  admin:[{id:'dashboard',label:'Inicio',icon:'ti-home'},{id:'tables',label:'Mesas',icon:'ti-layout-grid'},{id:'order',label:'Pedido',icon:'ti-shopping-cart'},{id:'kitchen',label:'Cocina',icon:'ti-chef-hat'},{id:'clients',label:'Clientes',icon:'ti-users'},{id:'ecopuntos',label:'Eco puntos',icon:'ti-leaf'},{id:'caja',label:'Caja',icon:'ti-cash'},{id:'stats',label:'Estadísticas',icon:'ti-chart-bar'},{id:'recipes',label:'Recetas',icon:'ti-tools-kitchen-2'},{id:'carta',label:'Carta',icon:'ti-book'},{id:'cartapdf',label:'Carta PDF',icon:'ti-qrcode'},{id:'cartaonline',label:'Menú en línea',icon:'ti-device-mobile'},{id:'inventory',label:'Inventario',icon:'ti-package'},{id:'catalogo',label:'Biblioteca',icon:'ti-library'},{id:'biblioteca',label:'Venta de Libros',icon:'ti-books'},{id:'staff',label:'Personal',icon:'ti-id-badge'}],
   kitchen:[{id:'kitchen',label:'Cocina',icon:'ti-chef-hat'}]
 };
 
@@ -2119,6 +2162,7 @@ function navTo(id){
     order:()=>goPage('order'),
     dashboard:()=>{renderDashboard();goPage('dashboard')},
     clients:()=>{renderClients();goPage('clients')},
+    ecopuntos:()=>{renderEcoPuntos();goPage('ecopuntos')},
     caja:()=>{renderCaja();goPage('caja')},
     stats:()=>{renderStats();goPage('stats')},
     recipes:()=>{renderRecipes();goPage('recipes')},
@@ -3007,12 +3051,14 @@ function confirmarCobro(oid,sub){
     o.tip=tip;o.pago='mixto';o.status='closed';o.closedAt=Date.now();
     o.pagoMix={tarjeta:card,efectivo:Math.max(0,total-card)}; /* desglose real del cobro (para el Excel) */
     closedSales.push({...o,items:_saleItemsFor(o,sub)}); /* solo lo pendiente: lo ya pagado en la división ya tiene su propia venta */
+    _epAcreditarVenta(closedSales[closedSales.length-1]);   /* Eco puntos (idempotente por el id de la venta) */
     if(card>0)addCajaMov(Math.min(card,total),'tarjeta',lugar+' (mixto)');
     if(total-card>0)addCajaMov(total-card,'efectivo',lugar+' (mixto)'); /* parte en efectivo que cuenta (sin vuelto) */
   }else{
   _normOrder(o);o.closedUids=o.items.map(i=>i.uid); /* productos que SÍ entran en este cobro */
   o.tip=tip;o.pago=pago;o.status='closed';o.closedAt=Date.now();
   closedSales.push({...o,items:_saleItemsFor(o,sub)}); /* solo lo pendiente: lo ya pagado en la división ya tiene su propia venta */
+  _epAcreditarVenta(closedSales[closedSales.length-1]);   /* Eco puntos (idempotente por el id de la venta) */
   /* Stock ya se descontó al enviar a cocina (order.stockDescontado) — NO descontar de nuevo al cobrar */
   if(total>0)addCajaMov(total,pago,lugar);   /* si el haber cubrió todo, no entra dinero a la caja */
   }
@@ -3858,6 +3904,7 @@ function splitConfirmPago(){
     time:o.time||Date.now(),closedAt:Date.now(),status:'closed',pago:medio,tip:propina,
     discount:desc,discountInfo:desc>0?(esMesaD?'Descuento de mesa (parte)':'Descuento de la parte'):'',
     haber:hab,haberInfo:hab>0?fmt(hab):'',splitOf:o.id,items:detalle});
+  _epAcreditarVenta(closedSales[closedSales.length-1]);   /* Eco puntos de esta parte */
   splitSel={}; splitPayDiscVal=0;
   showToast(`Cobrado ${fmt(aPagar+propina)} ✓`+(hab>0?' · haber −'+fmt(hab):'')+(desc>0?' · desc. −'+fmt(desc):''),'ok');
   broadcastState(); renderDashboard(); renderTables(); renderSplitModal();
@@ -3891,6 +3938,7 @@ function _splitConfirmIguales(o){
     discount:desc,discountInfo:desc>0?(esMesaD?'Descuento de mesa (parte)':'Descuento de la parte'):'',
     haber:hab,haberInfo:hab>0?fmt(hab):'',splitOf:o.id,
     items:[{name:'División de cuenta (parte igual)',price:sub,qty:1}]});
+  _epAcreditarVenta(closedSales[closedSales.length-1]);   /* Eco puntos de esta parte */
   splitEqN=Math.max(1,N-partes); splitEqK=1; splitPayDiscVal=0;   /* quedan menos personas por pagar */
   showToast(`Cobrado ${fmt(aPagar+propina)} ✓`+(hab>0?' · haber −'+fmt(hab):'')+(desc>0?' · desc. −'+fmt(desc):''),'ok');
   broadcastState(); renderDashboard(); renderTables(); renderSplitModal();
@@ -4115,7 +4163,7 @@ function closeOrd(id){
   const cTipEl=$('cTip');const tip=cTipEl?parseInt(cTipEl.value)||Math.round(_cobra*.1):Math.round(_cobra*.1);
   _normOrder(o);o.closedUids=o.items.map(i=>i.uid); /* productos que SÍ entran en este cobro */
   o.tip=tip;o.status='closed';o.closedAt=Date.now();
-  if(_pend>0)closedSales.push({...o,items:_saleItemsFor(o,_pend)}); /* lo ya pagado ya tiene su venta */
+  if(_pend>0){ closedSales.push({...o,items:_saleItemsFor(o,_pend)}); _epAcreditarVenta(closedSales[closedSales.length-1]); } /* lo ya pagado ya tiene su venta */
   /* Stock ya descontado al enviar a cocina — NO descontar de nuevo al cobrar y cerrar */
   if(_cobra+tip>0)addCajaMov(_cobra+tip,o.pago,`${_lugarDe(o)}`);
   /* Free table only if no other non-closed orders remain */
@@ -4400,14 +4448,30 @@ function _renderHaberStrip(){
 /* ── CLIENTS (accessible by waiter + admin) ── */
 function renderClients(){
   if($('resetClientsBtn'))$('resetClientsBtn').style.display=cRole==='admin'?'':'none';
+  /* Aviso: fichas antiguas sin RUT. No se tocan solas — solo se avisan. */
+  {
+    const av=$('cliAvisoRut');
+    if(av){
+      const sin=_epSinRut().length;
+      if(_cliSoloSinRut)av.innerHTML='<div style="background:#FDF5E0;border:1px solid var(--wn);border-radius:var(--r);padding:.5rem .65rem;margin-bottom:.5rem;font-size:11.5px;color:var(--tm);display:flex;align-items:center;gap:7px;flex-wrap:wrap"><span style="flex:1"><i class="ti ti-filter" style="color:var(--wn);font-size:12px;vertical-align:-2px"></i> Viendo solo las <b>fichas sin RUT</b>. Abre cada una y toca «Inscribir con su RUT».</span><button onclick="cliVerSinRut(false)" style="border:1px solid var(--ts);background:transparent;color:var(--ts);border-radius:20px;cursor:pointer;font-size:10.5px;font-weight:700;padding:4px 10px">Ver todos</button></div>';
+      else if(sin>0)av.innerHTML='<div style="background:#FDF5E0;border:1px solid var(--wn);border-radius:var(--r);padding:.5rem .65rem;margin-bottom:.5rem;font-size:11.5px;color:var(--tm);display:flex;align-items:center;gap:7px;flex-wrap:wrap"><span style="flex:1"><i class="ti ti-alert-triangle" style="color:var(--wn);font-size:12px;vertical-align:-2px"></i> <b>'+sin+' ficha'+(sin===1?'':'s')+' sin RUT</b>: no acumula'+(sin===1?'':'n')+' Eco puntos.</span><button onclick="cliVerSinRut(true)" style="border:1px solid var(--wn);background:transparent;color:var(--wn);border-radius:20px;cursor:pointer;font-size:10.5px;font-weight:700;padding:4px 10px">Completar</button></div>';
+      else av.innerHTML='';
+    }
+    const bi=$('cliBuscaInput'); if(bi&&bi.value!==_cliBusca)bi.value=_cliBusca;
+  }
   if(!clients.length){$('clientsList').innerHTML='<div class="noo"><i class="ti ti-users" aria-hidden="true"></i><p>Sin clientes registrados</p></div>';return;}
-  $('clientsList').innerHTML=clients.map(c=>`<div class="cl-card" onclick="openClientDetail('${c.id}')">
+  const _lista=_cliFiltrados();
+  if(!_lista.length){$('clientsList').innerHTML='<div class="noo"><i class="ti ti-search" aria-hidden="true"></i><p>Ningún cliente coincide con la búsqueda</p></div>';return;}
+  $('clientsList').innerHTML=_lista.map(c=>`<div class="cl-card" onclick="openClientDetail('${c.id}')">
     <div style="display:flex;align-items:center;gap:10px">
       <div class="cl-av">${c.name.charAt(0)}</div>
       <div style="flex:1">
         <div style="font-size:14px;font-weight:700">${c.name}</div>
-        <div style="font-size:11px;color:var(--ts)">${c.phone||c.email||'Sin contacto'}${c.notes?' · '+c.notes:''}</div>
-        <div style="margin-top:4px;display:flex;align-items:center;gap:6px">
+        <div style="font-size:11px;color:var(--ts)">${_rutNorm(c.rut)?('<b>'+_rutFmt(c.rut)+'</b> · '):''}${c.phone||c.email||'Sin contacto'}${c.notes?' · '+c.notes:''}</div>
+        <div style="margin-top:4px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          ${_epEsSocio(c)
+            ?`<span class="pending-tag" style="background:#EFF7EA;color:var(--ok)"><i class="ti ti-leaf" style="font-size:10px" aria-hidden="true"></i>${_epCuenta(c).disponible} pts</span>`
+            :`<span class="pending-tag" style="background:#FDF5E0;color:var(--wn)"><i class="ti ti-alert-triangle" style="font-size:10px" aria-hidden="true"></i>Sin RUT</span>`}
           <span style="font-size:13px;font-weight:700;color:var(--bm)">${fmt(c.totalSpent)}</span>
           <span style="font-size:10px;color:var(--ts)">${c.history.length} visitas</span>
           ${c.pendings.filter(p=>!p.done).length?`<span class="pending-tag"><i class="ti ti-alert-triangle" style="font-size:10px" aria-hidden="true"></i>${c.pendings.filter(p=>!p.done).length} pendiente(s)</span>`:''}
@@ -4443,6 +4507,7 @@ function openClientDetail(cid){
       <div class="sc"><div class="sl">Visitas</div><div class="sv">${c.history.length}</div></div>
       <div class="sc"><div class="sl">Pendientes</div><div class="sv" style="color:${c.pendings.filter(p=>!p.done).length?'var(--wn)':'var(--ok)'}">${c.pendings.filter(p=>!p.done).length}</div></div>
     </div>
+    ${_epTarjetaHTML(c)}
     <div style="background:${_haberTiene(c)?'#EAF6EE':'var(--cr2)'};border:1px solid ${_haberTiene(c)?'var(--ok)':'var(--br)'};border-radius:var(--r);padding:.55rem .7rem;margin-bottom:.8rem">
       <div style="display:flex;align-items:center;gap:8px">
         <div style="flex:1;min-width:0">
@@ -4470,6 +4535,7 @@ function openClientDetail(cid){
     </div>`).join(''):`<div style="font-size:12px;color:var(--tl);padding:.5rem 0">Sin pendientes registrados</div>`}
     <div style="font-size:11px;color:var(--ts);font-weight:600;text-transform:uppercase;letter-spacing:.7px;margin:.8rem 0 .4rem">Historial de consumo</div>
     ${c.history.length?c.history.slice().reverse().map(h=>`<div class="history-row"><span style="color:var(--ts);font-size:11px">${fdate(h.date)}</span><span>${h.desc}</span><span style="color:var(--bm);font-weight:700">${fmt(h.total)}</span></div>`).join(''):`<div style="font-size:12px;color:var(--tl);padding:.5rem 0">Sin historial de consumo</div>`}
+    ${_epHistorialHTML(c)}
     <div style="margin-top:.8rem;display:grid;grid-template-columns:1fr 1fr;gap:6px">
       <button onclick="assignClientToTable('${cid}')" style="padding:9px;border:1px solid var(--inf);color:var(--inf);background:transparent;border-radius:var(--r);cursor:pointer;font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:5px"><i class="ti ti-table" style="font-size:13px" aria-hidden="true"></i> Asignar mesa</button>
       ${cRole==='admin'?`<button onclick="deleteClient('${cid}')" style="padding:9px;border:1px solid var(--er);color:var(--er);background:transparent;border-radius:var(--r);cursor:pointer;font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:5px"><i class="ti ti-trash" style="font-size:13px" aria-hidden="true"></i> Eliminar</button>`:''}
@@ -4493,6 +4559,7 @@ function chargeClientItem(cid,pi){
     clientId:cid,clientName:c.name,
     items:[{name:p.desc,price:p.unitVal,qty:p.qty||1}]
   });
+  _epAcreditarVenta(closedSales[closedSales.length-1]);   /* Eco puntos del pendiente cobrado */
   /* Impact client history */
   c.history.push({date:Date.now(),desc:p.desc,total});
   c.totalSpent+=total;
@@ -4596,11 +4663,896 @@ function deleteClient(cid){
 }
 function saveClient(abrirHaber){
   const name=($('cliName').value||'').trim();if(!name){showToast('Ingresa un nombre');return;}
+  /* RUT obligatorio en los clientes NUEVOS: es el identificador del socio del
+     Círculo EcoNativo. Las fichas antiguas sin RUT siguen funcionando igual
+     que siempre; en la lista se avisan para completarlas. */
+  const _rutIn=($('cliRut')?($('cliRut').value||''):'').trim();
+  if(!_rutIn){ showToast('Ingresa el RUT del cliente','del'); if($('cliRut'))$('cliRut').focus(); return; }
+  if(!_rutValido(_rutIn)){ showToast('Ese RUT no es válido: revisa el número y el dígito verificador','del'); if($('cliRut'))$('cliRut').focus(); return; }
+  const _dueno=_rutDueno(_rutIn,null);
+  if(_dueno){ showToast('Ese RUT ya está registrado en la ficha de '+_dueno.name,'del'); if($('cliRut'))$('cliRut').focus(); return; }
   const _nid='CLI'+String(clientCnt++).padStart(3,'0')+'-'+_dSfx();
-  clients.push({id:_nid,name,phone:$('cliPhone').value.trim(),email:$('cliEmail').value.trim(),notes:$('cliNotes').value.trim(),history:[],pendings:[],totalSpent:0,haberMovs:[]});
-  showToast(name+' creado','ok');closeMod('addClientModal');renderClients();
+  clients.push({id:_nid,name,rut:_rutNorm(_rutIn),phone:$('cliPhone').value.trim(),email:$('cliEmail').value.trim(),notes:$('cliNotes').value.trim(),history:[],pendings:[],totalSpent:0,haberMovs:[],epMovs:[]});
+  showToast(name+' creado · socio del Círculo','ok');
+  ['cliRut','cliName','cliPhone','cliEmail','cliNotes'].forEach(k=>{ const e=$(k); if(e)e.value=''; });
+  closeMod('addClientModal');renderClients();
   broadcastState(); /* sincronizar de inmediato (antes quedaba solo en este equipo hasta otra acción) */
   if(abrirHaber)openHaber(_nid);   /* «Guardar y cargar Haber»: se crea y se abre su haber */
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   CÍRCULO ECONATIVO · ECO PUNTOS
+   ──────────────────────────────────────────────────────────────────────
+   Programa de fidelización. Tres piezas, ninguna de ellas toca mesas,
+   cocina, pagos, inventario, descuentos, caja ni reportes:
+
+   1) CONFIGURACIÓN (ecoCfg): cuántos pesos valen cuántos puntos y qué
+      productos de la Carta se pueden canjear. Viaja DENTRO del estado
+      global (pos_state), igual que la Carta o el Personal → se sincroniza
+      en vivo entre equipos SIN crear ninguna tabla ni fila nueva.
+
+   2) LIBRO DE MOVIMIENTOS por cliente (c.epMovs). Mismo molde probado del
+      «Haber»: cada movimiento lleva una REFERENCIA ÚNICA y el saldo se
+      CALCULA sumando el libro — nunca se guarda suelto. Al fusionar dos
+      equipos los libros se UNEN por referencia, así ningún punto se pierde
+      ni se duplica aunque dos personas trabajen a la vez. El libro es
+      APPEND-ONLY: corregir, anular o revertir siempre agrega un movimiento
+      nuevo, jamás borra ni edita uno viejo.
+
+   3) RUT normalizado (c.rut) como identificador del socio: el mismo cliente
+      comprando desde la mesa, desde el mostrador o desde su teléfono cae
+      siempre en la misma ficha.
+   ════════════════════════════════════════════════════════════════════════ */
+
+/* ── CONFIGURACIÓN ───────────────────────────────────────────────────────
+   porCada = pesos; ptos = puntos que se ganan por cada «porCada» pesos.
+   Ej: porCada 1000 · ptos 1  →  "por cada \$1.000 de compra, 1 Eco punto".
+       porCada 1000 · ptos 2  →  "por cada \$1.000 de compra, 2 Eco puntos". */
+let ecoCfg={v:1,porCada:1000,ptos:1,premios:[],updated:0};
+const EP_NOMBRE='Eco puntos';
+function _epPos(v,porDefecto,tope){
+  const n=Math.round(+v||0);
+  return (n>0)?Math.min(tope,n):porDefecto;
+}
+function _epNorm(cfg){
+  const o=(cfg&&typeof cfg==='object')?cfg:{};
+  const vistos={};
+  const premios=(Array.isArray(o.premios)?o.premios:[]).map(p=>{
+    if(!p||!p.name)return null;
+    const name=String(p.name).trim().slice(0,80); if(!name)return null;
+    const k=name.toLowerCase(); if(vistos[k])return null; vistos[k]=1;   /* jamás dos veces el mismo producto */
+    return {name:name,
+            cat:String(p.cat||'').trim().slice(0,60),
+            sub:String(p.sub||'').trim().slice(0,60),
+            ptos:_epPos(p.ptos,1,100000),
+            activo:p.activo!==false};
+  }).filter(Boolean);
+  return {v:1,
+    porCada:_epPos(o.porCada,1000,10000000),
+    ptos:_epPos(o.ptos,1,10000),
+    premios:premios,
+    updated:Math.max(0,Math.round(+o.updated||0))};
+}
+function _epCfg(){ return ecoCfg; }
+function _epEquivTxt(cfg){ cfg=cfg||ecoCfg; return 'Por cada '+fmt(cfg.porCada)+' de compra: '+cfg.ptos+' '+(cfg.ptos===1?'Eco punto':'Eco puntos'); }
+/* El administrador guarda: se estampa la hora y el estado global la reparte. */
+function _epCfgGuardar(){ ecoCfg=_epNorm(ecoCfg); ecoCfg.updated=_nextTs(); broadcastState(); }
+
+/* ── RUT CHILENO ─────────────────────────────────────────────────────────
+   Se guarda NORMALIZADO (solo dígitos + dígito verificador en mayúscula, sin
+   puntos ni guion), así 12.345.678-K, 12345678k y 12345678-K son EL MISMO
+   socio y nunca aparece la ficha duplicada por diferencias de formato. */
+function _rutNorm(v){ return String(v==null?'':v).replace(/[^0-9kK]/g,'').toUpperCase(); }
+function _rutDV(cuerpo){
+  let suma=0,mul=2;
+  for(let i=cuerpo.length-1;i>=0;i--){ suma+=parseInt(cuerpo[i],10)*mul; mul=(mul===7)?2:mul+1; }
+  const r=11-(suma%11);
+  return r===11?'0':(r===10?'K':String(r));
+}
+function _rutValido(v){
+  const s=_rutNorm(v);
+  if(!/^[0-9]{7,8}[0-9K]$/.test(s))return false;
+  return _rutDV(s.slice(0,-1))===s.slice(-1);
+}
+function _rutFmt(v){
+  const s=_rutNorm(v); if(s.length<2)return s;
+  return s.slice(0,-1).replace(/\B(?=(\d{3})+(?!\d))/g,'.')+'-'+s.slice(-1);
+}
+/* ¿Algún OTRO cliente ya tiene este RUT? Devuelve esa ficha o null. */
+function _rutDueno(rut,exceptoId){
+  const k=_rutNorm(rut); if(!k)return null;
+  return clients.find(c=>c&&c.id!==exceptoId&&_rutNorm(c.rut)===k)||null;
+}
+function _epCliPorRut(rut){
+  const k=_rutNorm(rut); if(!k)return null;
+  return clients.find(c=>c&&_rutNorm(c.rut)===k)||null;
+}
+function _epCli(cid){ return clients.find(x=>x&&x.id===cid)||null; }
+function _epEsSocio(c){ return !!(c&&_rutNorm(c.rut)); }
+/* Fichas antiguas sin RUT: se avisan para completarlas (no se tocan solas). */
+function _epSinRut(){ return clients.filter(c=>c&&!_rutNorm(c.rut)); }
+
+/* ── LIBRO DE MOVIMIENTOS ────────────────────────────────────────────────
+   Tipos:
+     gana          · compra pagada            → suma DINERO al grupo de su equivalencia
+     reversa       · venta anulada/devuelta   → resta ese mismo dinero
+     canje         · producto canjeado        → resta PUNTOS (quedan reservados)
+     canje-anulado · canje anulado            → devuelve esos puntos
+     entrega       · producto entregado       → no mueve puntos, solo deja constancia
+     ajuste        · corrección del admin     → suma o resta puntos, con motivo */
+function _epMovs(c){ if(!c)return []; if(!Array.isArray(c.epMovs))c.epMovs=[]; return c.epMovs; }
+/* Agrega un movimiento SOLO si su referencia no existe todavía. De aquí sale
+   la IDEMPOTENCIA: acreditar dos veces la misma venta, recargar la página,
+   reabrir una mesa o sincronizar equipos NO vuelve a sumar. */
+function _epMov(c,mov){
+  if(!c||!mov||!mov.ref)return false;
+  if(c.id){ const vivo=_epCli(c.id); if(vivo)c=vivo; }   /* nunca escribir en una ficha reemplazada */
+  const ms=_epMovs(c);
+  if(ms.some(m=>m&&m.ref===mov.ref))return false;
+  ms.push(Object.assign({ts:_nextTs()},mov));
+  return true;
+}
+function _epBuscarMov(c,ref){ return _epMovs(c).find(m=>m&&m.ref===ref)||null; }
+/* Unión entre equipos: misma mecánica del Haber y de los cobros divididos. */
+function _epUnion(a,b){
+  const out=[],vis={};
+  [].concat(_epMovs(a),_epMovs(b)).forEach(m=>{ if(!m||!m.ref||vis[m.ref])return; vis[m.ref]=1; out.push(m); });
+  out.sort((x,y)=>((x.ts||0)-(y.ts||0))||String(x.ref).localeCompare(String(y.ref)));
+  return out;
+}
+
+/* ── SALDO ───────────────────────────────────────────────────────────────
+   El saldo NUNCA se guarda: se calcula sumando el libro, cada vez.
+
+   El dinero de las compras se agrupa por la EQUIVALENCIA que regía en cada
+   compra. Por eso cambiar la equivalencia no recalcula ni un punto del
+   pasado: el dinero viejo se queda en su grupo con su regla vieja.
+
+   Dentro de cada grupo se SUMA PRIMERO y se divide después. Así:
+     · el remanente que no alcanzó para un punto no se pierde: espera en el
+       grupo a la próxima compra ($2.500 → 2 puntos y quedan $500; otra
+       compra de $500 completa el tercer punto);
+     · no hay errores de redondeo (todo es aritmética entera);
+     · el resultado NO depende del orden en que lleguen los movimientos
+       desde otros equipos, que es lo que hace segura la sincronización. */
+function _epCuenta(c){
+  const grupos={};
+  let canjeados=0,anulados=0,ajustes=0,ajustesPos=0;
+  _epMovs(c).forEach(m=>{
+    if(!m)return;
+    if(m.tipo==='gana'||m.tipo==='reversa'){
+      const pc=Math.max(1,Math.round(+m.porCada||0)||1), pt=Math.max(1,Math.round(+m.ptos||0)||1);
+      const k=pc+'|'+pt;
+      (grupos[k]||(grupos[k]={porCada:pc,ptos:pt,monto:0})).monto+=Math.round(+m.monto||0);
+      return;
+    }
+    if(m.tipo==='canje'){ canjeados+=Math.max(0,Math.round(+m.pts||0)); return; }
+    if(m.tipo==='canje-anulado'){ anulados+=Math.max(0,Math.round(+m.pts||0)); return; }
+    if(m.tipo==='ajuste'){ const p=Math.round(+m.pts||0); ajustes+=p; if(p>0)ajustesPos+=p; }
+  });
+  let ganados=0,remanente=0; const remDet=[];
+  Object.keys(grupos).forEach(k=>{
+    const g=grupos[k], mon=Math.max(0,g.monto);
+    ganados+=Math.floor(mon/g.porCada)*g.ptos;
+    const r=mon%g.porCada;
+    if(r>0)remDet.push({rem:r,porCada:g.porCada,ptos:g.ptos});
+    remanente+=r;
+  });
+  const gastados=Math.max(0,canjeados-anulados);
+  const saldo=ganados+ajustes-gastados;
+  return {ganados,ajustes,ajustesPos,gastados,canjeados,anulados,remanente,remDet,
+          saldo,disponible:Math.max(0,saldo),historico:ganados+ajustesPos};
+}
+function _epSaldo(c){ return _epCuenta(c).disponible; }
+function _epPts(n){ n=Math.round(+n||0); return n+' '+(Math.abs(n)===1?'punto':'puntos'); }
+
+/* ── ACREDITACIÓN AUTOMÁTICA ─────────────────────────────────────────────
+   Se llama justo después de registrar una venta PAGADA (las seis puertas por
+   las que nace una venta en la app). La referencia del movimiento es el id de
+   la venta: una misma venta no puede acreditar dos veces jamás.
+
+   Base de cálculo: el TOTAL que pagó el cliente por esa venta — productos,
+   menos descuentos, menos lo cubierto con su Haber, MÁS la propina. Es
+   exactamente el dinero que entró a caja por esa venta.
+
+   Sin cliente identificado no se acredita a nadie, y sin RUT tampoco: los
+   puntos son del Círculo, no de cualquier ficha. */
+function _epBaseVenta(s){ return s?Math.max(0,Math.round(oNet(s)+(+s.tip||0))):0; }
+/* A quién pertenece la venta: a la ficha asignada o, si no hay ninguna, al
+   socio cuyo RUT viajó con el pedido a distancia. Esto último cubre al cliente
+   que se inscribió DESPUÉS de pedir y antes de pagar. */
+function _epClienteDeVenta(s){
+  if(!s)return null;
+  const c=s.clientId?_epCli(s.clientId):null;
+  if(c)return c;
+  return _rutNorm(s.rut)?_epCliPorRut(s.rut):null;
+}
+function _epAcreditarVenta(s){
+  try{
+    if(!s||!s.id)return false;
+    if(s.status&&s.status!=='closed')return false;        /* solo ventas cerradas y cobradas */
+    const c=_epClienteDeVenta(s); if(!_epEsSocio(c))return false;
+    const monto=_epBaseVenta(s); if(monto<=0)return false;
+    const cfg=_epCfg();
+    const antes=_epCuenta(c).disponible;
+    const ok=_epMov(c,{ref:'V-'+s.id,tipo:'gana',monto:monto,porCada:cfg.porCada,ptos:cfg.ptos,
+      oid:s.id,lugar:_lugarDe(s),pago:s.pago||'',por:(s.waiter||cUser||'')});
+    if(ok)try{
+      const gano=_epCuenta(c).disponible-antes;
+      showToast(gano>0 ? ('+'+_epPts(gano)+' para '+c.name+' · Círculo EcoNativo')
+                       : (c.name+': '+fmt(monto)+' guardados · aún no alcanzan un Eco punto'),'ok');
+    }catch(e){}
+    return ok;
+  }catch(e){ console.warn('[Eco puntos] no se pudo acreditar:',e&&e.message); return false; }
+}
+/* Revertir los puntos de una venta anulada o devuelta. Es un movimiento
+   REGISTRADO (nunca un borrado), queda en el historial y su referencia única
+   garantiza que la reversión ocurra una sola vez. */
+function _epRevertirVenta(saleId,cid,motivo){
+  const c=_epCli(cid); if(!c)return false;
+  const g=_epBuscarMov(c,'V-'+saleId);
+  if(!g||g.tipo!=='gana')return false;
+  return _epMov(c,{ref:'RV-'+saleId,tipo:'reversa',monto:-Math.round(+g.monto||0),
+    porCada:g.porCada,ptos:g.ptos,oid:saleId,
+    motivo:String(motivo||'Venta anulada').slice(0,120),por:cUser||''});
+}
+
+/* ── CATÁLOGO DE CANJE ───────────────────────────────────────────────────
+   Los premios NO son productos nuevos: son una referencia por nombre a un
+   producto que ya está en la Carta. Si cambia su precio comercial, su valor
+   en puntos no se mueve; si desaparece de la Carta o se desactiva, el premio
+   se marca como no disponible y deja de ofrecerse. */
+function _epPremioVivo(p){
+  if(!p||!p.name)return {ok:false,motivo:'Sin producto'};
+  const loc=_findMenuItem(p.name);
+  if(loc&&loc.item)return (loc.item.active===false)
+    ?{ok:false,motivo:'Desactivado en la Carta',item:loc.item}
+    :{ok:true,item:loc.item};
+  /* También puede ser una VARIEDAD dentro de un producto de la Carta */
+  let hit=null;
+  Object.keys(menuData).forEach(cat=>Object.keys(menuData[cat]).forEach(sub=>{
+    (menuData[cat][sub]||[]).forEach(it=>{
+      if(hit||!it||!it.isVariant||!Array.isArray(it.variants))return;
+      const v=it.variants.find(x=>x&&x.name===p.name);
+      if(v)hit={item:v,padre:it};
+    });
+  }));
+  if(hit)return (hit.item.active===false||hit.padre.active===false)
+    ?{ok:false,motivo:'Desactivado en la Carta',item:hit.item}
+    :{ok:true,item:hit.item};
+  return {ok:false,motivo:'Ya no está en la Carta'};
+}
+function _epPremios(soloDisponibles){
+  const out=_epCfg().premios.map(p=>{ const v=_epPremioVivo(p); return Object.assign({},p,{_ok:v.ok,_motivo:v.motivo||'',_precio:(v.item&&+v.item.price)||0}); });
+  return soloDisponibles?out.filter(p=>p.activo&&p._ok):out;
+}
+function _epPremio(name){ const k=String(name||'').toLowerCase(); return _epCfg().premios.find(p=>p&&String(p.name).toLowerCase()===k)||null; }
+
+/* ── CANJES ──────────────────────────────────────────────────────────────
+   El canje se guarda como movimientos APPEND-ONLY, así su estado nunca se
+   pisa entre equipos:
+     CJ-<id>  canje solicitado  → los puntos quedan descontados (reservados)
+     CJE-<id> entregado         → no mueve puntos, deja constancia y fecha
+     CJA-<id> anulado           → devuelve los puntos, una sola vez
+   El ESTADO se deduce: anulado si existe CJA, entregado si existe CJE, si no
+   pendiente. Los puntos se reservan al SOLICITAR (no al entregar) justamente
+   para que nadie pueda gastar dos veces el mismo saldo. */
+function _epCanjes(c){
+  const movs=_epMovs(c), out=[];
+  movs.forEach(m=>{ if(m&&m.tipo==='canje')out.push({id:m.canje||String(m.ref).slice(3),mov:m}); });
+  return out.map(x=>{
+    const ent=_epBuscarMov(c,'CJE-'+x.id), anu=_epBuscarMov(c,'CJA-'+x.id);
+    return {id:x.id,prod:x.mov.prod||'',pts:Math.round(+x.mov.pts||0),ts:x.mov.ts||0,
+            por:x.mov.por||'',entregaTs:ent?(ent.ts||0):0,entregaPor:ent?(ent.por||''):'',
+            anulaTs:anu?(anu.ts||0):0,anulaPor:anu?(anu.por||''):'',motivo:anu?(anu.motivo||''):'',
+            estado:anu?'anulado':(ent?'entregado':'pendiente')};
+  }).sort((a,b)=>(b.ts||0)-(a.ts||0));
+}
+function _epEstadoTxt(e){ return e==='entregado'?'Entregado':(e==='anulado'?'Anulado':'Pendiente de entrega'); }
+
+/* ── RESUMEN CORTO (tarjetas, badges) ── */
+function _epResumen(c){
+  if(!_epEsSocio(c))return '';
+  const q=_epCuenta(c);
+  return _epPts(q.disponible);
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   CÍRCULO ECONATIVO · lo que se ve en la sección CLIENTES
+   Buscador (nombre, teléfono o RUT), aviso de fichas sin RUT, tarjeta de
+   saldo, inscripción, ajuste manual y el historial de movimientos.
+   ════════════════════════════════════════════════════════════════════════ */
+let _cliBusca='', _cliSoloSinRut=false, _epVerTodo={};
+
+function cliBuscar(v){ _cliBusca=String(v==null?'':v).trim(); renderClients(); }
+function cliVerSinRut(x){ _cliSoloSinRut=!!x; _cliBusca=''; renderClients(); }
+/* Filtro: nombre, teléfono, correo o RUT (en cualquier formato) */
+function _cliFiltrados(){
+  let arr=clients.slice();
+  if(_cliSoloSinRut)arr=arr.filter(c=>!_rutNorm(c.rut));
+  const q=_cliBusca.toLowerCase();
+  if(!q)return arr;
+  const qr=_rutNorm(_cliBusca);
+  return arr.filter(c=>{
+    if(!c)return false;
+    if(String(c.name||'').toLowerCase().includes(q))return true;
+    if(String(c.phone||'').toLowerCase().includes(q))return true;
+    if(String(c.email||'').toLowerCase().includes(q))return true;
+    return !!(qr&&_rutNorm(c.rut).includes(qr));
+  });
+}
+/* Da formato al RUT dentro de un campo, solo cuando ya está completo */
+function _rutPintar(el){ if(el&&_rutNorm(el.value).length>=8)el.value=_rutFmt(el.value); }
+
+/* ── INSCRIBIR O CAMBIAR EL RUT ──
+   El garzón puede INSCRIBIR a un socio nuevo (poner un RUT que falta), porque
+   eso es parte de atender. Solo el administrador puede CAMBIAR un RUT que ya
+   está puesto: cambiarlo mueve de dueño unos puntos que ya existen. */
+function epAbrirRut(cid){
+  const c=_epCli(cid); if(!c)return;
+  const yaTiene=!!_rutNorm(c.rut);
+  if(yaTiene&&cRole!=='admin'){ showToast('Solo el administrador puede cambiar un RUT ya registrado','del'); return; }
+  const el=$('epRutInput'); if(el)el.value=yaTiene?_rutFmt(c.rut):'';
+  $('epRutCid').value=cid;
+  $('epRutTitulo').textContent=yaTiene?'Cambiar el RUT de '+c.name:'Inscribir a '+c.name+' en el Círculo';
+  $('epRutAviso').innerHTML=yaTiene
+    ? 'Los Eco puntos de esta ficha <b>no se mueven</b>: siguen siendo de '+_esc(c.name)+'. Solo cambia el RUT con el que se le identifica.'
+    : 'Con su RUT, '+_esc(c.name)+' empieza a acumular Eco puntos en sus próximas compras. <b>Las compras anteriores no se recalculan.</b>';
+  openMod('epRutModal');
+  setTimeout(()=>{ const i=$('epRutInput'); if(i)i.focus(); },120);
+}
+function epGuardarRut(){
+  const cid=$('epRutCid').value, c=_epCli(cid); if(!c){closeMod('epRutModal');return;}
+  const yaTenia=!!_rutNorm(c.rut);
+  if(yaTenia&&cRole!=='admin'){ showToast('Solo el administrador puede cambiar un RUT ya registrado','del'); return; }
+  const v=($('epRutInput').value||'').trim();
+  if(!_rutValido(v)){ showToast('Ese RUT no es válido: revisa el número y el dígito verificador','del'); return; }
+  const otro=_rutDueno(v,cid);
+  if(otro){ showToast('Ese RUT ya está registrado en la ficha de '+otro.name,'del'); return; }
+  c.rut=_rutNorm(v);
+  closeMod('epRutModal');
+  showToast((yaTenia?'RUT actualizado: ':'Socio inscrito: ')+_rutFmt(c.rut),'ok');
+  broadcastState(); renderClients(); openClientDetail(cid);
+}
+
+/* ── AJUSTE MANUAL (solo administrador) ──
+   No existe forma de tocar el saldo «a mano»: la única manera de corregirlo es
+   este ajuste, que deja un movimiento con motivo, fecha y responsable. */
+function epAbrirAjuste(cid){
+  if(cRole!=='admin'){ showToast('Solo el administrador puede ajustar puntos','del'); return; }
+  const c=_epCli(cid); if(!c)return;
+  if(!_epEsSocio(c)){ showToast('Primero inscribe a este cliente con su RUT','del'); return; }
+  $('epAjCid').value=cid;
+  $('epAjPts').value='';
+  $('epAjMotivo').value='';
+  $('epAjSaldo').textContent=_epPts(_epSaldo(c));
+  $('epAjNombre').textContent=c.name;
+  openMod('epAjusteModal');
+  setTimeout(()=>{ const i=$('epAjPts'); if(i)i.focus(); },120);
+}
+function epGuardarAjuste(){
+  if(cRole!=='admin'){ showToast('Solo el administrador puede ajustar puntos','del'); return; }
+  const cid=$('epAjCid').value, c=_epCli(cid); if(!c){closeMod('epAjusteModal');return;}
+  const pts=Math.round(parseFloat($('epAjPts').value)||0);
+  if(!pts){ showToast('Escribe cuántos puntos sumar o restar (puede ser negativo)','del'); return; }
+  const motivo=($('epAjMotivo').value||'').trim();
+  if(motivo.length<3){ showToast('Escribe el motivo del ajuste','del'); return; }
+  const q=_epCuenta(c);
+  if(pts<0&&(q.saldo+pts)<0){
+    if(!confirm('Con este ajuste el saldo de '+c.name+' quedaría en '+(q.saldo+pts)+' puntos (negativo).\n\n¿Continuar igual?'))return;
+  }
+  _epMov(c,{ref:'AJ-'+_nextTs()+'-'+_dSfx(),tipo:'ajuste',pts:pts,
+    motivo:motivo.slice(0,160),por:cUser||'Admin'});
+  closeMod('epAjusteModal');
+  showToast('Ajuste registrado: '+(pts>0?'+':'')+_epPts(pts),'ok');
+  broadcastState(); renderClients(); openClientDetail(cid);
+}
+
+/* Revertir los puntos de una venta anulada o devuelta (solo administrador). */
+function epRevertir(cid,saleId){
+  if(cRole!=='admin'){ showToast('Solo el administrador puede revertir puntos','del'); return; }
+  const c=_epCli(cid); if(!c)return;
+  const g=_epBuscarMov(c,'V-'+saleId);
+  if(!g){ showToast('No encuentro esa compra en el libro','del'); return; }
+  const motivo=(prompt('Motivo de la reversión (queda en el historial):','Venta anulada / devuelta')||'').trim();
+  if(!motivo){ showToast('Reversión cancelada'); return; }
+  const antes=_epCuenta(c).disponible;
+  if(!_epRevertirVenta(saleId,cid,motivo)){ showToast('Esa compra ya estaba revertida','del'); openClientDetail(cid); return; }
+  const quitados=antes-_epCuenta(c).disponible;
+  showToast('Compra revertida'+(quitados>0?' · −'+_epPts(quitados):' · no había puntos que quitar'),'del');
+  broadcastState(); renderClients(); openClientDetail(cid);
+}
+
+/* ── TARJETA DEL CÍRCULO dentro de la ficha ── */
+function _epTarjetaHTML(c){
+  const cid=c.id, socio=_epEsSocio(c);
+  if(!socio){
+    return '<div style="background:var(--cr2);border:1px dashed var(--br);border-radius:var(--r);padding:.6rem .7rem;margin-bottom:.8rem">'
+      +'<div style="font-size:11px;font-weight:700;color:var(--ts);text-transform:uppercase;letter-spacing:.6px"><i class="ti ti-leaf" style="font-size:12px;vertical-align:-2px"></i> Círculo EcoNativo</div>'
+      +'<div style="font-size:12px;color:var(--tm);margin-top:3px">Esta ficha no tiene RUT, así que <b>no acumula Eco puntos</b>.</div>'
+      +'<button onclick="epAbrirRut(\''+cid+'\')" style="margin-top:7px;padding:7px 12px;border:1px solid var(--ok);color:var(--ok);background:transparent;border-radius:20px;cursor:pointer;font-size:11.5px;font-weight:700"><i class="ti ti-user-plus" style="font-size:12px;vertical-align:-1px"></i> Inscribir con su RUT</button>'
+      +'</div>';
+  }
+  const q=_epCuenta(c);
+  const pend=_epCanjes(c).filter(x=>x.estado==='pendiente').length;
+  let s='<div style="background:#EFF7EA;border:1px solid var(--ok);border-radius:var(--r);padding:.6rem .7rem;margin-bottom:.8rem">'
+    +'<div style="display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap">'
+    +'<div style="flex:1;min-width:150px">'
+    +'<div style="font-size:11px;font-weight:700;color:var(--ok);text-transform:uppercase;letter-spacing:.6px"><i class="ti ti-leaf" style="font-size:12px;vertical-align:-2px"></i> Círculo EcoNativo</div>'
+    +'<div style="font-size:22px;font-weight:800;color:var(--bd);line-height:1.1;margin-top:2px">'+q.disponible+' <span style="font-size:12px;font-weight:700;color:var(--ts)">Eco '+(q.disponible===1?'punto':'puntos')+'</span></div>'
+    +'<div style="font-size:11px;color:var(--ts);margin-top:2px">RUT '+_esc(_rutFmt(c.rut))
+    +((cRole==='admin')?' <button onclick="epAbrirRut(\''+cid+'\')" title="Cambiar el RUT de este socio" style="border:none;background:transparent;color:var(--inf);cursor:pointer;font-size:10.5px;font-weight:700;padding:0 2px">cambiar</button>':'')
+    +'</div>'
+    +'</div>'
+    +'<div style="text-align:right;font-size:10.5px;color:var(--ts);line-height:1.6">'
+    +'<div>Acumulados: <b style="color:var(--tm)">'+q.historico+'</b></div>'
+    +'<div>Canjeados: <b style="color:var(--tm)">'+q.gastados+'</b></div>'
+    +(q.remanente>0?'<div title="Dinero que todavía no alcanza para un punto y espera tu próxima compra">Remanente: <b style="color:var(--tm)">'+fmt(q.remanente)+'</b></div>':'')
+    +'</div></div>';
+  if(q.saldo<0)s+='<div style="font-size:11px;color:var(--er);font-weight:700;margin-top:5px"><i class="ti ti-alert-triangle" style="font-size:11px"></i> Saldo en negativo ('+q.saldo+'): revisa los ajustes manuales en el historial.</div>';
+  if(pend>0)s+='<div style="font-size:11px;color:var(--wn);font-weight:700;margin-top:5px"><i class="ti ti-clock" style="font-size:11px"></i> '+pend+' canje(s) pendiente(s) de entrega.</div>';
+  s+='<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">'
+    +'<button onclick="epAbrirCanje(\''+cid+'\')" style="flex:1;min-width:140px;padding:8px 10px;border:1px solid var(--bm);background:var(--bm);color:#fff;border-radius:20px;cursor:pointer;font-size:11.5px;font-weight:700"><i class="ti ti-gift" style="font-size:12px;vertical-align:-1px"></i> Canjear Eco puntos</button>'
+    +((cRole==='admin')?'<button onclick="epAbrirAjuste(\''+cid+'\')" title="Corregir el saldo dejando constancia del motivo" style="padding:8px 10px;border:1px solid var(--ts);color:var(--ts);background:transparent;border-radius:20px;cursor:pointer;font-size:11.5px;font-weight:700"><i class="ti ti-adjustments" style="font-size:12px;vertical-align:-1px"></i> Ajustar</button>':'')
+    +'</div></div>';
+  return s;
+}
+
+/* ── HISTORIAL DE MOVIMIENTOS ──
+   De cada movimiento se ve de dónde salió y en qué se usó. */
+function epVerTodo(cid){ _epVerTodo[cid]=!_epVerTodo[cid]; openClientDetail(cid); }
+/* Cuántos puntos aportó EXACTAMENTE cada compra. Se recorre cada grupo de
+   equivalencia en orden y se mira cuánto subió el total al entrar esa compra:
+   así los números de la lista suman justo el total acumulado, y una compra que
+   no alcanzó para un punto se muestra como lo que es (remanente que espera). */
+function _epDesglose(c){
+  const porGrupo={};
+  _epMovs(c).slice()
+    .filter(m=>m&&(m.tipo==='gana'||m.tipo==='reversa'))
+    .sort((a,b)=>((a.ts||0)-(b.ts||0))||String(a.ref).localeCompare(String(b.ref)))
+    .forEach(m=>{
+      const pc=Math.max(1,Math.round(+m.porCada||0)||1), pt=Math.max(1,Math.round(+m.ptos||0)||1);
+      const k=pc+'|'+pt;
+      (porGrupo[k]||(porGrupo[k]={porCada:pc,ptos:pt,movs:[]})).movs.push(m);
+    });
+  const out={};
+  Object.keys(porGrupo).forEach(k=>{
+    const g=porGrupo[k]; let acum=0, antes=0;
+    g.movs.forEach(m=>{
+      acum+=Math.round(+m.monto||0);
+      const ahora=Math.floor(Math.max(0,acum)/g.porCada)*g.ptos;
+      out[m.ref]=ahora-antes;
+      antes=ahora;
+    });
+  });
+  return out;
+}
+function _epHistorialHTML(c){
+  if(!_epEsSocio(c))return '';
+  const movs=_epMovs(c).slice().sort((a,b)=>(b.ts||0)-(a.ts||0));
+  let s='<div style="font-size:11px;color:var(--ts);font-weight:600;text-transform:uppercase;letter-spacing:.7px;margin:.8rem 0 .4rem">Movimientos de Eco puntos</div>';
+  if(!movs.length)return s+'<div style="font-size:12px;color:var(--tl);padding:.4rem 0">Todavía sin movimientos</div>';
+  const todo=!!_epVerTodo[c.id], lista=todo?movs:movs.slice(0,12);
+  const des=_epDesglose(c);
+  s+=lista.map(m=>{
+    let izq='', der='', col='var(--ts)';
+    if(m.tipo==='gana'){
+      const g=des[m.ref]||0;
+      izq='Compra '+fmt(m.monto)+(m.lugar?' · '+_esc(m.lugar):'')+(m.oid?' · '+_esc(m.oid):'');
+      der=(g>0?'+'+g:'—'); col=(g>0?'var(--ok)':'var(--ts)');
+      const t=(g>0)?('Esta compra sumó '+_epPts(g)+' (a '+fmt(m.porCada)+' por '+(m.ptos===1?'punto':m.ptos+' puntos')+')')
+                   :('No alcanzó para un punto: sus '+fmt(m.monto)+' quedaron guardados como remanente para la próxima compra');
+      /* Si esa venta se anuló o se devolvió, el administrador revierte sus puntos
+         desde aquí: se agrega un movimiento de reversa, nunca se borra nada. */
+      const yaRev=!!_epBuscarMov(c,'RV-'+String(m.ref).slice(2));
+      const btn=(cRole==='admin'&&!yaRev&&m.oid)
+        ?' <button onclick="epRevertir(\''+c.id+'\',\''+_esc(m.oid)+'\')" title="La venta se anuló o se devolvió: quitarle estos puntos" style="border:none;background:transparent;color:var(--er);cursor:pointer;font-size:10px;font-weight:700;padding:0 2px">revertir</button>':'';
+      return '<div class="history-row" title="'+_esc(t)+'"><span style="color:var(--ts);font-size:11px">'+fdate(m.ts)+'</span><span style="font-size:11px">'+izq+btn+'</span><span style="color:'+col+';font-weight:700;font-size:11px">'+der+'</span></div>';
+    }
+    if(m.tipo==='reversa'){ const g=des[m.ref]||0; der=(g?String(g):'revertida'); izq='Venta anulada · '+fmt(Math.abs(m.monto))+(m.motivo?' · '+_esc(m.motivo):''); col='var(--er)'; }
+    else if(m.tipo==='canje'){ izq='Canje: '+_esc(m.prod||'')+(m.por?' · '+_esc(m.por):''); der='−'+m.pts; col='var(--er)'; }
+    else if(m.tipo==='canje-anulado'){ izq='Canje anulado: '+_esc(m.prod||'')+(m.motivo?' · '+_esc(m.motivo):''); der='+'+m.pts; col='var(--ok)'; }
+    else if(m.tipo==='entrega'){ izq='Entregado: '+_esc(m.prod||'')+(m.por?' · '+_esc(m.por):''); der='entregado'; col='var(--inf)'; }
+    else if(m.tipo==='ajuste'){ izq='Ajuste: '+_esc(m.motivo||'')+(m.por?' · '+_esc(m.por):''); der=(m.pts>0?'+':'')+m.pts; col=(m.pts>0?'var(--ok)':'var(--er)'); }
+    else { izq=_esc(m.tipo||''); der=''; }
+    return '<div class="history-row"><span style="color:var(--ts);font-size:11px">'+fdate(m.ts)+'</span><span style="font-size:11px">'+izq+'</span><span style="color:'+col+';font-weight:700;font-size:11px">'+der+'</span></div>';
+  }).join('');
+  if(movs.length>12)s+='<button onclick="epVerTodo(\''+c.id+'\')" style="margin-top:5px;border:none;background:transparent;color:var(--inf);cursor:pointer;font-size:11px;font-weight:700">'+(todo?'Ver solo los últimos':'Ver los '+movs.length+' movimientos')+'</button>';
+  return s;
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   CÍRCULO ECONATIVO · CANJE DE ECO PUNTOS
+   ──────────────────────────────────────────────────────────────────────
+   Los puntos se descuentan al SOLICITAR el canje (quedan reservados), no al
+   entregar. Así nadie puede gastar dos veces el mismo saldo mientras el
+   producto está pendiente. Si el canje se anula, los puntos vuelven.
+
+   Antes de confirmar se RELEE el saldo desde la nube, por si se gastó en otro
+   equipo hace un instante. Esta app guarda el estado completo en un JSON, no
+   hace transacciones de base de datos (igual que el Haber y las cuentas
+   divididas), así que la relectura es lo que de verdad cierra la ventana.
+   ════════════════════════════════════════════════════════════════════════ */
+let _epCanjeCid=null, _epCanjeBusca='';
+
+/* Relee del estado en la nube SOLO el libro de este cliente y lo une al local.
+   No toca nada más: es una comprobación de saldo, no una sincronización. */
+async function _epSincronizarCliente(cid){
+  /* Tope de espera: sin internet, la consulta puede tardar. Pasados 5 segundos
+     se sigue adelante con el saldo que hay en este equipo en vez de dejar el
+     botón colgado. En ese caso se avisa, porque la comprobación no se hizo. */
+  const consulta=(async()=>{
+    if(!_sb){await initSupabase();}
+    if(!_sb)throw new Error('sin conexión');
+    const {data,error}=await _sb.from('econativo_state').select('payload').eq('key',SYNC_ROW_KEY).maybeSingle();
+    if(error)throw error;
+    const rc=(data&&data.payload&&Array.isArray(data.payload.clients))?data.payload.clients.find(x=>x&&x.id===cid):null;
+    const lc=_epCli(cid);
+    if(rc&&lc)lc.epMovs=_epUnion(lc,rc);
+    return true;
+  })();
+  const tope=new Promise(r=>setTimeout(()=>r('tarde'),5000));
+  try{
+    const r=await Promise.race([consulta,tope]);
+    if(r==='tarde'){ console.warn('[Eco puntos] la nube no respondió a tiempo: se usa el saldo de este equipo'); return false; }
+    return true;
+  }catch(e){ console.warn('[Eco puntos] no se pudo releer el saldo:',e&&e.message); return false; }
+}
+
+function epAbrirCanje(cid){
+  const c=_epCli(cid); if(!c)return;
+  if(!_epEsSocio(c)){ showToast('Primero inscribe a este cliente con su RUT','del'); return; }
+  _epCanjeCid=cid; _epCanjeBusca='';
+  renderEpCanje(); openMod('epCanjeModal');
+  _epSincronizarCliente(cid).then(()=>{ if(_epCanjeCid===cid)renderEpCanje(); });
+}
+function epCanjeBuscar(v){ _epCanjeBusca=String(v==null?'':v).trim().toLowerCase(); renderEpCanje(); }
+
+function renderEpCanje(){
+  const box=$('epCanjeContent'); if(!box)return;
+  const c=_epCli(_epCanjeCid);
+  if(!c){ box.innerHTML=''; return; }
+  const q=_epCuenta(c);
+  const premios=_epPremios(true).filter(p=>!_epCanjeBusca||String(p.name).toLowerCase().includes(_epCanjeBusca))
+                                .sort((a,b)=>(a.ptos-b.ptos)||String(a.name).localeCompare(String(b.name)));
+  const canjes=_epCanjes(c);
+  let s='<div style="padding:1.1rem">'
+   +'<h3 style="margin-bottom:.7rem"><i class="ti ti-gift" style="color:var(--bm)"></i> Canjear Eco puntos</h3>'
+   +'<div style="background:#EFF7EA;border:1px solid var(--ok);border-radius:var(--r);padding:.5rem .7rem;margin-bottom:.7rem;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">'
+   +'<div><div style="font-size:12px;font-weight:700;color:var(--bd)">'+_esc(c.name)+'</div><div style="font-size:10.5px;color:var(--ts)">RUT '+_esc(_rutFmt(c.rut))+'</div></div>'
+   +'<div style="text-align:right"><div style="font-size:20px;font-weight:800;color:var(--ok);line-height:1">'+q.disponible+'</div><div style="font-size:10px;color:var(--ts)">puntos disponibles</div></div>'
+   +'</div>';
+  /* ── Productos disponibles ── */
+  s+='<div class="form-item" style="margin-bottom:.5rem"><input type="text" id="epCanjeBusca" placeholder="Buscar un producto…" oninput="epCanjeBuscar(this.value)" value="'+_esc(_epCanjeBusca)+'" autocomplete="off"></div>';
+  if(!premios.length){
+    s+='<div style="font-size:12px;color:var(--tl);padding:.5rem 0;text-align:center">'
+      +(_epCanjeBusca?'Ningún producto canjeable coincide con esa búsqueda.'
+        :'Todavía no hay productos habilitados para canje.'+(cRole==='admin'?' Agrégalos en <b>Eco puntos → Productos disponibles para canjear</b>.':' Pídeselos al administrador.'))
+      +'</div>';
+  }else{
+    s+='<div style="max-height:220px;overflow:auto;border:1px solid var(--br);border-radius:var(--r);margin-bottom:.8rem">';
+    s+=premios.map(p=>{
+      const alcanza=q.disponible>=p.ptos;
+      return '<div style="display:flex;align-items:center;gap:8px;padding:7px 9px;border-bottom:1px solid var(--cr2)">'
+        +'<div style="flex:1;min-width:0">'
+        +'<div style="font-size:12.5px;font-weight:600;color:var(--tm)">'+_esc(p.name)+'</div>'
+        +'<div style="font-size:10px;color:var(--tl)">'+(p.sub?_esc(p.sub)+' · ':'')+'precio en carta '+fmt(p._precio)+'</div>'
+        +'</div>'
+        +'<div style="font-size:12px;font-weight:800;color:'+(alcanza?'var(--ok)':'var(--tl)')+';white-space:nowrap">'+p.ptos+' pts</div>'
+        +(alcanza
+          ?'<button onclick="epCanjear(\''+c.id+'\',\''+encodeURIComponent(p.name)+'\')" style="padding:5px 11px;border:1px solid var(--bm);background:var(--bm);color:#fff;border-radius:20px;cursor:pointer;font-size:11px;font-weight:700;white-space:nowrap">Canjear</button>'
+          :'<span style="font-size:10px;color:var(--tl);white-space:nowrap;padding:5px 4px">faltan '+(p.ptos-q.disponible)+'</span>')
+        +'</div>';
+    }).join('');
+    s+='</div>';
+  }
+  /* ── Canjes de este cliente ── */
+  s+='<div style="font-size:11px;color:var(--ts);font-weight:600;text-transform:uppercase;letter-spacing:.7px;margin-bottom:.4rem">Canjes de '+_esc(c.name.split(' ')[0])+'</div>';
+  if(!canjes.length){
+    s+='<div style="font-size:12px;color:var(--tl);padding:.3rem 0">Sin canjes todavía</div>';
+  }else{
+    s+=canjes.slice(0,25).map(x=>{
+      const col=x.estado==='entregado'?'var(--ok)':(x.estado==='anulado'?'var(--er)':'var(--wn)');
+      let acc='';
+      if(x.estado==='pendiente'){
+        acc='<button onclick="epEntregar(\''+c.id+'\',\''+x.id+'\')" style="padding:4px 9px;border:1px solid var(--ok);background:transparent;color:var(--ok);border-radius:20px;cursor:pointer;font-size:10px;font-weight:700;white-space:nowrap">Entregar</button>'
+           +'<button onclick="epAnularCanje(\''+c.id+'\',\''+x.id+'\')" style="padding:4px 9px;border:1px solid var(--er);background:transparent;color:var(--er);border-radius:20px;cursor:pointer;font-size:10px;font-weight:700;white-space:nowrap">Anular</button>';
+      }else if(x.estado==='entregado'&&cRole==='admin'){
+        acc='<button onclick="epAnularCanje(\''+c.id+'\',\''+x.id+'\')" title="Devuelve los puntos al socio" style="padding:4px 9px;border:1px solid var(--er);background:transparent;color:var(--er);border-radius:20px;cursor:pointer;font-size:10px;font-weight:700;white-space:nowrap">Anular</button>';
+      }
+      return '<div style="display:flex;align-items:center;gap:7px;padding:6px 0;border-bottom:1px solid var(--cr2);flex-wrap:wrap">'
+        +'<div style="flex:1;min-width:120px">'
+        +'<div style="font-size:12px;font-weight:600;color:var(--tm)">'+_esc(x.prod)+' <span style="font-size:10.5px;color:var(--ts);font-weight:400">· '+x.pts+' pts</span></div>'
+        +'<div style="font-size:10px;color:var(--tl)">'+fdate(x.ts)+(x.por?' · '+_esc(x.por):'')+(x.motivo?' · '+_esc(x.motivo):'')+'</div>'
+        +'</div>'
+        +'<span style="font-size:10px;font-weight:700;color:'+col+';white-space:nowrap">'+_epEstadoTxt(x.estado)+'</span>'
+        +acc+'</div>';
+    }).join('');
+  }
+  s+='<button class="bs2" style="width:100%;margin-top:.8rem" onclick="closeMod(\'epCanjeModal\')">Cerrar</button></div>';
+  box.innerHTML=s;
+}
+
+/* ── CANJEAR ─────────────────────────────────────────────────────────── */
+async function epCanjear(cid,prodEnc){
+  const prod=decodeURIComponent(prodEnc||'');
+  const c=_epCli(cid); if(!c)return;
+  const p=_epPremio(prod);
+  if(!p){ showToast('Ese producto ya no está en la lista de canje','del'); renderEpCanje(); return; }
+  if(!p.activo){ showToast('Ese producto está desactivado para canje','del'); renderEpCanje(); return; }
+  const vivo=_epPremioVivo(p);
+  if(!vivo.ok){ showToast('No se puede canjear: '+vivo.motivo,'del'); renderEpCanje(); return; }
+  const pts=Math.max(1,Math.round(+p.ptos||1));
+  if(_epSaldo(c)<pts){ showToast('Saldo insuficiente','del'); renderEpCanje(); return; }
+  if(!confirm('Canjear «'+p.name+'» por '+pts+' Eco puntos.\n\n'
+    +'Socio: '+c.name+'\nSaldo ahora: '+_epSaldo(c)+' puntos\nSaldo después: '+(_epSaldo(c)-pts)+' puntos\n\n'
+    +'El canje queda PENDIENTE DE ENTREGA y los puntos se reservan de inmediato.\n¿Confirmar?'))return;
+  /* Relectura del saldo real antes de descontar: si se gastó en otro equipo
+     hace unos segundos, el canje se detiene aquí y no deja saldo negativo. */
+  showToast('Comprobando el saldo…');
+  const alDia=await _epSincronizarCliente(cid);
+  /* Tras la espera hay que volver a tomar la ficha: pudo llegar una
+     sincronización de otro equipo y reemplazarla. */
+  const cv=_epCli(cid);
+  if(!cv){ showToast('Esa ficha de cliente ya no existe','del'); closeMod('epCanjeModal'); return; }
+  const disp=_epSaldo(cv);
+  if(disp<pts){
+    showToast('No se pudo canjear: el saldo bajó a '+disp+' puntos (se usó en otro equipo)','del');
+    renderEpCanje(); if(typeof renderClients==='function')renderClients();
+    return;
+  }
+  const id=String(_nextTs())+'-'+_dSfx();
+  _epMov(cv,{ref:'CJ-'+id,tipo:'canje',canje:id,pts:pts,prod:p.name,
+    cat:p.cat||'',sub:p.sub||'',por:cUser||'Admin'});
+  showToast('Canje registrado: '+p.name+' (−'+pts+' pts) · pendiente de entrega','ok');
+  /* Honestidad: si no se pudo comprobar contra la nube, se dice. El canje queda
+     igualmente registrado y se sincroniza en cuanto vuelva la conexión. */
+  if(!alDia)setTimeout(()=>showToast('Sin conexión: el saldo no se pudo comprobar contra los otros equipos','del'),1200);
+  broadcastState(); renderEpCanje();
+  if(typeof renderClients==='function')renderClients();
+}
+
+/* ── ENTREGAR ────────────────────────────────────────────────────────── */
+function epEntregar(cid,canjeId){
+  const c=_epCli(cid); if(!c)return;
+  const x=_epCanjes(c).find(y=>y.id===canjeId);
+  if(!x){ showToast('No encuentro ese canje','del'); return; }
+  if(x.estado!=='pendiente'){ showToast('Ese canje ya está '+_epEstadoTxt(x.estado).toLowerCase(),'del'); renderEpCanje(); return; }
+  if(!confirm('Marcar «'+x.prod+'» como ENTREGADO a '+c.name+'.\n\n'
+    +'Los puntos ya estaban descontados: esto los deja definitivos y descuenta el inventario del producto, igual que una venta normal.\n¿Confirmar?'))return;
+  _epMov(c,{ref:'CJE-'+canjeId,tipo:'entrega',canje:canjeId,prod:x.prod,pts:0,por:cUser||'Admin'});
+  /* Inventario: se usa EXACTAMENTE el mismo mecanismo que una venta (receta o
+     línea propia). Si el producto no tiene insumos asociados, no pasa nada. */
+  try{ descontarInventario([{name:x.prod,qty:1}]); }catch(e){ console.warn('[Eco puntos] inventario:',e&&e.message); }
+  showToast(x.prod+' entregado a '+c.name,'ok');
+  broadcastState(); renderEpCanje();
+  if(typeof renderClients==='function')renderClients();
+  if(typeof renderInv==='function'&&document.querySelector('.page.active')?.id==='page-inventory')renderInv();
+}
+
+/* ── ANULAR ──────────────────────────────────────────────────────────── */
+function epAnularCanje(cid,canjeId){
+  const c=_epCli(cid); if(!c)return;
+  const x=_epCanjes(c).find(y=>y.id===canjeId);
+  if(!x){ showToast('No encuentro ese canje','del'); return; }
+  if(x.estado==='anulado'){ showToast('Ese canje ya estaba anulado','del'); renderEpCanje(); return; }
+  if(x.estado==='entregado'&&cRole!=='admin'){ showToast('Solo el administrador puede anular un canje ya entregado','del'); return; }
+  const motivo=(prompt('Motivo de la anulación (queda en el historial):', x.estado==='entregado'?'Entregado por error':'El socio cambió de opinión')||'').trim();
+  if(!motivo){ showToast('Anulación cancelada'); return; }
+  if(!confirm('Anular el canje de «'+x.prod+'».\n\nSe le devuelven '+x.pts+' Eco puntos a '+c.name+'.\n¿Confirmar?'))return;
+  const ok=_epMov(c,{ref:'CJA-'+canjeId,tipo:'canje-anulado',canje:canjeId,pts:x.pts,
+    prod:x.prod,motivo:motivo.slice(0,160),por:cUser||'Admin'});
+  if(!ok){ showToast('Ese canje ya se había anulado en otro equipo','del'); renderEpCanje(); return; }
+  /* Si ya se había entregado, el producto salió de verdad: se pregunta si
+     además corresponde devolverlo al inventario (p. ej. si se marcó por error). */
+  if(x.estado==='entregado'&&confirm('¿Devolver también «'+x.prod+'» al inventario?\n\nResponde Aceptar solo si el producto NO salió de verdad.')){
+    try{ reponerInventario([{name:x.prod,qty:1}]); }catch(e){ console.warn('[Eco puntos] inventario:',e&&e.message); }
+  }
+  showToast('Canje anulado · +'+x.pts+' puntos devueltos a '+c.name,'ok');
+  broadcastState(); renderEpCanje();
+  if(typeof renderClients==='function')renderClients();
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   CÍRCULO ECONATIVO · APARTADO «ECO PUNTOS» (solo administrador)
+   Centro de configuración: la equivalencia pesos→puntos y la lista de
+   productos de la Carta que se pueden canjear, con su valor en puntos.
+   ════════════════════════════════════════════════════════════════════════ */
+let _epCartaBusca='';
+
+/* Todos los productos de la Carta en una sola lista, variedades incluidas. */
+function _epCartaPlana(){
+  const out=[];
+  Object.keys(menuData).forEach(cat=>Object.keys(menuData[cat]).forEach(sub=>{
+    (menuData[cat][sub]||[]).forEach(it=>{
+      if(!it||!it.name)return;
+      out.push({name:it.name,cat:cat,sub:sub,price:+it.price||0,active:it.active!==false,variante:false});
+      if(it.isVariant&&Array.isArray(it.variants))it.variants.forEach(v=>{
+        if(v&&v.name)out.push({name:v.name,cat:cat,sub:sub,price:+v.price||0,active:(v.active!==false&&it.active!==false),variante:true,padre:it.name});
+      });
+    });
+  }));
+  return out;
+}
+function epBuscarCarta(v){ _epCartaBusca=String(v==null?'':v).trim(); renderEcoPuntos(); }
+
+/* ── Equivalencia ── */
+function epGuardarEquiv(){
+  if(cRole!=='admin'){ showToast('Solo el administrador puede cambiar la equivalencia','del'); return; }
+  const porCada=Math.round(parseFloat($('epPorCada').value)||0);
+  const ptos=Math.round(parseFloat($('epPtos').value)||0);
+  if(!(porCada>0)){ showToast('El monto debe ser mayor que cero','del'); return; }
+  if(!(ptos>0)){ showToast('Los puntos deben ser al menos 1','del'); return; }
+  const antes=_epEquivTxt();
+  ecoCfg.porCada=porCada; ecoCfg.ptos=ptos;
+  _epCfgGuardar();
+  showToast('Equivalencia guardada · '+_epEquivTxt(),'ok');
+  console.info('[Eco puntos] equivalencia: '+antes+'  →  '+_epEquivTxt());
+  renderEcoPuntos();
+}
+
+/* ── Productos para canje ── */
+function epAgregarPremio(nameEnc){
+  if(cRole!=='admin'){ showToast('Solo el administrador puede cambiar la lista de canje','del'); return; }
+  const name=decodeURIComponent(nameEnc||'');
+  const prod=_epCartaPlana().find(p=>p.name===name);
+  if(!prod){ showToast('Ese producto ya no está en la Carta','del'); renderEcoPuntos(); return; }
+  if(_epPremio(name)){ showToast('«'+name+'» ya está en la lista de canje','del'); return; }
+  /* Valor sugerido: los puntos que el socio ganaría comprándolo. Es solo un
+     punto de partida — el valor de canje es independiente del precio. */
+  const sug=Math.max(1,Math.round(prod.price/_epCfg().porCada)*_epCfg().ptos);
+  ecoCfg.premios.push({name:prod.name,cat:prod.cat,sub:prod.sub,ptos:sug,activo:true});
+  _epCfgGuardar();
+  showToast('«'+prod.name+'» agregado · '+sug+' puntos (ajústalo si quieres)','ok');
+  renderEcoPuntos();
+}
+function epPremioPts(nameEnc,v){
+  if(cRole!=='admin')return;
+  const name=decodeURIComponent(nameEnc||'');
+  const p=_epPremio(name); if(!p)return;
+  const n=Math.round(parseFloat(v)||0);
+  if(!(n>0)){ showToast('El valor en puntos debe ser al menos 1','del'); renderEcoPuntos(); return; }
+  if(n===p.ptos)return;
+  p.ptos=n; _epCfgGuardar();
+  showToast('«'+name+'»: '+n+' puntos','ok');
+  renderEcoPuntos();
+}
+function epPremioToggle(nameEnc){
+  if(cRole!=='admin'){ showToast('Solo el administrador puede cambiar la lista de canje','del'); return; }
+  const name=decodeURIComponent(nameEnc||'');
+  const p=_epPremio(name); if(!p)return;
+  p.activo=!p.activo; _epCfgGuardar();
+  showToast('«'+name+'» '+(p.activo?'disponible para canje':'ya no se ofrece'),p.activo?'ok':'del');
+  renderEcoPuntos();
+}
+/* Quita el producto de las RECOMPENSAS. No lo toca en la Carta. */
+function epQuitarPremio(nameEnc){
+  if(cRole!=='admin'){ showToast('Solo el administrador puede cambiar la lista de canje','del'); return; }
+  const name=decodeURIComponent(nameEnc||'');
+  if(!confirm('Quitar «'+name+'» de la lista de canje.\n\nEl producto SIGUE en la Carta y se vende normalmente: solo deja de poder canjearse por Eco puntos.\n\n¿Confirmar?'))return;
+  const k=name.toLowerCase();
+  ecoCfg.premios=ecoCfg.premios.filter(p=>String(p.name).toLowerCase()!==k);
+  _epCfgGuardar();
+  showToast('«'+name+'» quitado de la lista de canje','del');
+  renderEcoPuntos();
+}
+
+/* ── Pantalla ── */
+function renderEcoPuntos(){
+  const box=$('ecoPuntosContent'); if(!box)return;
+  if(cRole!=='admin'){ box.innerHTML='<div class="noo"><i class="ti ti-lock"></i><p>Solo el administrador configura el Círculo EcoNativo</p></div>'; return; }
+  const cfg=_epCfg();
+  const socios=clients.filter(c=>_epEsSocio(c));
+  const enCirculacion=socios.reduce((a,c)=>a+_epCuenta(c).disponible,0);
+  const pendientes=socios.reduce((a,c)=>a+_epCanjes(c).filter(x=>x.estado==='pendiente').length,0);
+  const sinRut=_epSinRut().length;
+  const premios=_epPremios(false);
+  const rotos=premios.filter(p=>!p._ok);
+
+  /* ── Resumen ── */
+  let s='<div class="sg" style="margin-bottom:.9rem">'
+    +'<div class="sc"><div class="sl">Socios con RUT</div><div class="sv">'+socios.length+'</div></div>'
+    +'<div class="sc"><div class="sl">Puntos en circulación</div><div class="sv">'+enCirculacion+'</div></div>'
+    +'<div class="sc"><div class="sl">Productos canjeables</div><div class="sv">'+premios.filter(p=>p.activo&&p._ok).length+'</div></div>'
+    +'<div class="sc"><div class="sl">Canjes pendientes</div><div class="sv" style="color:'+(pendientes?'var(--wn)':'var(--ok)')+'">'+pendientes+'</div></div>'
+    +'</div>';
+  if(sinRut>0)s+='<div style="background:#FDF5E0;border:1px solid var(--wn);border-radius:var(--r);padding:.55rem .7rem;margin-bottom:.9rem;font-size:12px;color:var(--tm)">'
+    +'<i class="ti ti-alert-triangle" style="color:var(--wn);font-size:13px;vertical-align:-2px"></i> '
+    +'<b>'+sinRut+' ficha'+(sinRut===1?'':'s')+' de cliente sin RUT</b>: no acumula'+(sinRut===1?'':'n')+' Eco puntos. '
+    +'<button onclick="cliVerSinRut(true);navTo(\'clients\')" style="border:none;background:transparent;color:var(--inf);cursor:pointer;font-size:12px;font-weight:700;padding:0 2px">Ver cuáles</button>'
+    +'</div>';
+
+  /* ── A · Equivalencia ── */
+  s+='<div class="caja-card" style="margin-bottom:.9rem">'
+    +'<h3><i class="ti ti-arrows-exchange" style="font-size:14px;vertical-align:-2px"></i> Cuánto vale cada Eco punto</h3>'
+    +'<div style="display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;margin-top:.5rem">'
+    +'<div class="form-item" style="flex:1;min-width:130px;margin-bottom:0"><label>Por cada… (pesos)</label><input type="number" id="epPorCada" min="1" step="100" value="'+cfg.porCada+'"></div>'
+    +'<div class="form-item" style="flex:1;min-width:130px;margin-bottom:0"><label>…el cliente gana</label><input type="number" id="epPtos" min="1" step="1" value="'+cfg.ptos+'"></div>'
+    +'<button onclick="epGuardarEquiv()" style="padding:9px 15px;border:1px solid var(--bm);background:var(--bm);color:#fff;border-radius:var(--r);cursor:pointer;font-size:12px;font-weight:700;white-space:nowrap"><i class="ti ti-device-floppy" style="font-size:13px;vertical-align:-1px"></i> Guardar</button>'
+    +'</div>'
+    +'<div style="font-size:12px;color:var(--ok);font-weight:700;margin-top:.6rem">'+_epEquivTxt()+'</div>'
+    +'<div style="font-size:11px;color:var(--ts);margin-top:.35rem;line-height:1.55">'
+    +'Una compra de '+fmt(cfg.porCada*2+Math.round(cfg.porCada/2))+' da '+(cfg.ptos*2)+' '+(cfg.ptos*2===1?'punto':'puntos')+' y deja '+fmt(Math.round(cfg.porCada/2))+' guardados como remanente para la próxima compra. <b>Nada de dinero se pierde.</b>'
+    +'<br>Se cuenta el total que pagó el cliente por esa venta: productos menos descuentos y menos lo cubierto con su Haber, más la propina.'
+    +'<br><b>Cambiar esta equivalencia solo afecta a las compras futuras</b>: lo ya acumulado no se recalcula nunca.'
+    +'</div></div>';
+
+  /* ── B · Productos para canje ── */
+  s+='<div class="caja-card">'
+    +'<h3><i class="ti ti-gift" style="font-size:14px;vertical-align:-2px"></i> Productos disponibles para canjear</h3>'
+    +'<div style="font-size:11px;color:var(--ts);margin:.25rem 0 .6rem;line-height:1.5">Busca un producto de tu Carta y ponle cuántos Eco puntos cuesta. <b>El valor en puntos es independiente del precio</b>: si cambias el precio en la Carta, los puntos no se mueven.</div>'
+    +'<div class="form-item" style="margin-bottom:.6rem"><label><i class="ti ti-search" style="font-size:11px"></i> Buscar en la Carta</label>'
+    +'<input type="text" id="epCartaBusca" placeholder="Escribe el nombre del producto…" oninput="epBuscarCarta(this.value)" value="'+_esc(_epCartaBusca)+'" autocomplete="off"></div>';
+  if(_epCartaBusca){
+    const q=_epCartaBusca.toLowerCase();
+    const hits=_epCartaPlana().filter(p=>p.name.toLowerCase().includes(q)).slice(0,25);
+    s+='<div style="border:1px solid var(--br);border-radius:var(--r);max-height:210px;overflow:auto;margin-bottom:.7rem">';
+    s+=hits.length?hits.map(p=>{
+      const ya=!!_epPremio(p.name);
+      return '<div style="display:flex;align-items:center;gap:8px;padding:6px 9px;border-bottom:1px solid var(--cr2)">'
+        +'<div style="flex:1;min-width:0"><div style="font-size:12.5px;font-weight:600;color:var(--tm)">'+_esc(p.name)+(p.active?'':' <span style="font-size:9.5px;color:var(--er);font-weight:700">(inactivo en la Carta)</span>')+'</div>'
+        +'<div style="font-size:10px;color:var(--tl)">'+_esc(p.cat)+' › '+_esc(p.sub)+' · '+fmt(p.price)+(p.variante?' · variedad de '+_esc(p.padre):'')+'</div></div>'
+        +(ya?'<span style="font-size:10px;color:var(--ok);font-weight:700;white-space:nowrap"><i class="ti ti-check" style="font-size:11px"></i> ya está</span>'
+            :'<button onclick="epAgregarPremio(\''+encodeURIComponent(p.name)+'\')" style="padding:5px 11px;border:1px solid var(--ok);background:transparent;color:var(--ok);border-radius:20px;cursor:pointer;font-size:11px;font-weight:700;white-space:nowrap"><i class="ti ti-plus" style="font-size:11px"></i> Agregar</button>')
+        +'</div>';
+    }).join(''):'<div style="font-size:12px;color:var(--tl);padding:.6rem;text-align:center">Ningún producto de la Carta coincide con «'+_esc(_epCartaBusca)+'»</div>';
+    s+='</div>';
+  }
+  if(rotos.length)s+='<div style="background:#FDEAEA;border:1px solid var(--er);border-radius:var(--r);padding:.5rem .7rem;margin-bottom:.6rem;font-size:11.5px;color:var(--tm)">'
+    +'<i class="ti ti-alert-triangle" style="color:var(--er);font-size:12px;vertical-align:-2px"></i> <b>'+rotos.length+' producto(s) ya no se pueden canjear</b> porque cambiaron en la Carta: '
+    +rotos.map(p=>_esc(p.name)+' <span style="color:var(--er)">('+_esc(p._motivo)+')</span>').join(' · ')
+    +'. No se ofrecen al socio hasta que vuelvan a la Carta o los quites de aquí.</div>';
+  if(!premios.length){
+    s+='<div class="noo" style="padding:1rem"><i class="ti ti-gift"></i><p>Todavía no hay productos para canjear</p><p style="font-size:11px">Búscalo arriba y toca «Agregar»</p></div>';
+  }else{
+    s+='<div style="border:1px solid var(--br);border-radius:var(--r);overflow:hidden">';
+    s+=premios.slice().sort((a,b)=>(a.ptos-b.ptos)||String(a.name).localeCompare(String(b.name))).map(p=>{
+      const enc=encodeURIComponent(p.name);
+      const malo=!p._ok;
+      return '<div style="display:flex;align-items:center;gap:7px;padding:7px 9px;border-bottom:1px solid var(--cr2);flex-wrap:wrap;'+(malo?'background:#FDEAEA':(p.activo?'':'opacity:.6'))+'">'
+        +'<div style="flex:1;min-width:140px">'
+        +'<div style="font-size:12.5px;font-weight:600;color:var(--tm)">'+_esc(p.name)+'</div>'
+        +'<div style="font-size:10px;color:var(--tl)">'+(p.sub?_esc(p.sub)+' · ':'')+(malo?'<span style="color:var(--er);font-weight:700">'+_esc(p._motivo)+'</span>':'precio en carta '+fmt(p._precio))+'</div>'
+        +'</div>'
+        +'<div style="display:flex;align-items:center;gap:4px"><input type="number" min="1" step="1" value="'+p.ptos+'" onchange="epPremioPts(\''+enc+'\',this.value)" style="width:68px;padding:5px 6px;border:1px solid var(--br);border-radius:var(--r);font-size:12px;font-weight:700;text-align:right"><span style="font-size:10.5px;color:var(--ts)">pts</span></div>'
+        +'<button onclick="epPremioToggle(\''+enc+'\')" title="'+(p.activo?'Dejar de ofrecerlo':'Volver a ofrecerlo')+'" style="padding:5px 10px;border:1px solid '+(p.activo?'var(--ok)':'var(--ts)')+';background:transparent;color:'+(p.activo?'var(--ok)':'var(--ts)')+';border-radius:20px;cursor:pointer;font-size:10.5px;font-weight:700;white-space:nowrap">'+(p.activo?'Activo':'Pausado')+'</button>'
+        +'<button class="icon-btn" style="border-color:var(--er);color:var(--er)" title="Quitar de la lista de canje (no lo borra de la Carta)" onclick="epQuitarPremio(\''+enc+'\')"><i class="ti ti-trash" style="font-size:12px"></i></button>'
+        +'</div>';
+    }).join('');
+    s+='</div>';
+  }
+  s+='</div>';
+  box.innerHTML=s;
+  /* Devolver el cursor al buscador para poder seguir escribiendo */
+  if(_epCartaBusca){ const i=$('epCartaBusca'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } }
+}
+
+
+/* ── Identificar al socio al asignar un cliente a la mesa ──
+   El garzón escribe el RUT y la ficha queda seleccionada. Si ese RUT no tiene
+   ficha, se dice claramente y la mesa sigue funcionando igual que siempre. */
+function epAsignarPorRut(){
+  const el=$('assignRut'), info=$('assignRutInfo'); if(!el||!info)return;
+  const v=(el.value||'').trim();
+  if(!v){ info.innerHTML='<span style="color:var(--ts)">Escribe el RUT del socio y toca Buscar.</span>'; return; }
+  if(!_rutValido(v)){ info.innerHTML='<span style="color:var(--er);font-weight:700"><i class="ti ti-alert-triangle" style="font-size:11px"></i> Ese RUT no es válido: revisa el número y el dígito verificador.</span>'; return; }
+  const c=_epCliPorRut(v);
+  if(!c){
+    info.innerHTML='<span style="color:var(--wn);font-weight:700"><i class="ti ti-user-off" style="font-size:11px"></i> No hay ninguna ficha con el RUT '+_esc(_rutFmt(v))+'.</span> La mesa funciona igual, pero no acumula Eco puntos. Para inscribirlo: <b>Clientes → Nuevo</b>.';
+    return;
+  }
+  const sel=$('assignClientSel');
+  if(sel){ sel.value=c.id; renderClientPendings(); }
+  el.value=_rutFmt(v);
+  epAsignarInfo();
+}
+function epAsignarInfo(){
+  const info=$('assignRutInfo'), sel=$('assignClientSel'); if(!info||!sel)return;
+  const c=_epCli(sel.value);
+  if(!c){ info.innerHTML='<span style="color:var(--ts)">Sin cliente asignado: la mesa no acumula Eco puntos.</span>'; return; }
+  if(!_epEsSocio(c)){ info.innerHTML='<span style="color:var(--wn);font-weight:700">'+_esc(c.name)+' todavía no tiene RUT</span>, así que esta mesa no le sumará Eco puntos. Se le puede inscribir desde su ficha en <b>Clientes</b>.'; return; }
+  const q=_epCuenta(c);
+  info.innerHTML='<span style="color:var(--ok);font-weight:700"><i class="ti ti-leaf" style="font-size:11px"></i> '+_esc(c.name)+'</span> · RUT '+_esc(_rutFmt(c.rut))+' · <b>'+q.disponible+'</b> Eco puntos disponibles. Lo que pague en esta mesa le sumará puntos.';
 }
 
 /* ── CAJA ── */
@@ -9562,9 +10514,11 @@ function reponerInventario(items){ return _ajustarStock(items,+1); }
 function openAssignClient(){
   const order=orders.find(o=>o.id===currentAccountId);if(!order){showToast('Sin pedido activo');return;}
   const sel=$('assignClientSel');if(!sel)return;
-  sel.innerHTML='<option value="">— Sin cliente —</option>'+clients.map(c=>`<option value="${c.id}"${order.clientId===c.id?' selected':''}>${c.name}</option>`).join('');
+  sel.innerHTML='<option value="">— Sin cliente —</option>'+clients.map(c=>`<option value="${c.id}"${order.clientId===c.id?' selected':''}>${c.name}${_rutNorm(c.rut)?' · '+_rutFmt(c.rut):''}${_epEsSocio(c)?' · '+_epCuenta(c).disponible+' pts':''}</option>`).join('');
+  {const r=$('assignRut'); if(r)r.value='';}
   openMod('assignClientModal');
   renderClientPendings();
+  epAsignarInfo();
 }
 /* Pendientes a entregar del cliente seleccionado (pagados con anticipación).
    Permite agregarlos al pedido de la mesa actual y los marca como entregados,
@@ -11494,7 +12448,7 @@ function getSerializableState(){
     orders:orders.map(o=>({...o})),
     tables:tables.map(t=>({...t})),
     closedSales:closedSales.map(s=>({...s})),
-    clients:clients.map(c=>({...c,history:[...c.history],pendings:[...c.pendings],haberMovs:[...(c.haberMovs||[])]})),
+    clients:clients.map(c=>({...c,history:[...c.history],pendings:[...c.pendings],haberMovs:[...(c.haberMovs||[])],epMovs:[...(c.epMovs||[])]})),
     ordCnt,totalOrdsIn,clientCnt,
     kDone:JSON.parse(JSON.stringify(kDone)),
     caja:{...caja,movements:[...caja.movements],log:[...caja.log]},
@@ -11513,6 +12467,7 @@ function getSerializableState(){
     ingredientesTs:_ingTs,
     subcatUser:Array.isArray(_SUBCAT_USER)?_SUBCAT_USER.slice():[],
     bookSales:bookSales.map(b=>({...b})),bookCnt,
+    ecoCfg:_epNorm(ecoCfg),   /* Eco puntos: equivalencia y premios (sin tabla nueva) */
     kitchenBellSeq,
     kitchenCallSeq,
     kitchenCallTs,
@@ -11595,7 +12550,7 @@ function _convDigest(st){
   try{
     const o=(st.orders||[]).filter(x=>x&&x.id&&x.status!=='closed'&&!delOrders[x.id]).map(x=>x.id+':'+(x._mts||0)+':'+(x.status||'')+':'+(x.items||[]).filter(it=>it&&!(x.rmItems&&x.rmItems[it.uid])).map(it=>(it.uid||'?')+'.'+(it._its||0)+'.'+(it.kdisp?1:0)).sort().join(',')+':'+Object.keys(x.rmItems||{}).sort().join(',')).sort().join('|');
     const cs=(st.closedSales||[]).filter(x=>!_saleCleared(x)).map(x=>x&&x.id).filter(Boolean).sort().join(',');
-    const cl=(st.clients||[]).filter(x=>x&&x.id&&!delClients[x.id]).map(x=>x.id+'.'+((x.haberMovs||[]).length)).sort().join(',');
+    const cl=(st.clients||[]).filter(x=>x&&x.id&&!delClients[x.id]).map(x=>x.id+'.'+((x.haberMovs||[]).length)+'.'+((x.epMovs||[]).length)).sort().join(',');
     const bk=(st.bookSales||[]).filter(b=>b&&b.id&&!delBooks[b.id]&&!((b.ts||0)<=bookClearTs)).map(b=>b.id).sort().join(',');
     const cm=st.caja?((st.caja.openTime||0)+'#'+(st.caja.open?1:0)+'#'+(st.caja.movements||[]).length):'';
     const tb=[Object.keys(st.delOrders||{}).length,Object.keys(st.delClients||{}).length,Object.keys(st.delBooks||{}).length,st.bookClearTs||0,st.salesClearTs||0,Object.keys(st.delSales||{}).length].join('/');
@@ -11761,6 +12716,13 @@ function applyRemoteState(data,force){
     /* Pedidos a distancia que llegan desde otro equipo: su aviso es el propio,
        con su volumen y sus repeticiones (jamás el de la campana de cocina). */
     try{_remRevisar();}catch(e){}
+    /* Eco puntos: la configuración gana la versión MÁS NUEVA, igual que Personal.
+       Cambiar la equivalencia en un equipo llega a todos sin recalcular nada del
+       pasado (cada compra guarda la equivalencia con la que se acreditó). */
+    if(s.ecoCfg&&(+s.ecoCfg.updated||0)>(+ecoCfg.updated||0)){
+      ecoCfg=_epNorm(s.ecoCfg);
+      try{ const ap=document.querySelector('.page.active'); if(ap&&ap.id==='page-ecopuntos'&&typeof renderEcoPuntos==='function')renderEcoPuntos(); }catch(e){}
+    }
     /* clientCnt: id de clientes (independiente de jornada) → máximo monótono. */
     if(s.clientCnt!==undefined)clientCnt=Math.max(clientCnt||0,s.clientCnt);
     /* Clientes (independiente de jornada): UNIÓN por id — nunca se pierde un cliente nuevo.
@@ -11776,8 +12738,17 @@ function applyRemoteState(data,force){
              referencia única), igual que los cobros divididos: ningún abono ni consumo
              se pierde ni se duplica, aunque dos equipos trabajen a la vez. */
           const _hu=_haberUnion(lc,rc);
-          if(!_older){ const idx=clients.indexOf(lc); if(idx>=0)clients[idx]=rc; ch[rc.id]=rc; rc.haberMovs=_hu; }
-          else { lc.haberMovs=_hu; }
+          /* El libro de ECO PUNTOS se fusiona igual: unión por referencia única.
+             Ningún punto ganado, canjeado o ajustado se pierde ni se duplica. */
+          const _eu=_epUnion(lc,rc);
+          /* El RUT del socio: gana el del lado que manda, pero si ese lado aún no
+             lo tenía se conserva el del otro. Así nunca se queda sin identificar
+             un socio recién inscrito en otro equipo. (Por eso el RUT no se puede
+             «vaciar»: para sacar a alguien del Círculo se cambia o se elimina la
+             ficha, que es lo que corresponde — sus puntos cuelgan de él.) */
+          const _rt=(!_older)?(_rutNorm(rc.rut)||_rutNorm(lc.rut)):(_rutNorm(lc.rut)||_rutNorm(rc.rut));
+          if(!_older){ const idx=clients.indexOf(lc); if(idx>=0)clients[idx]=rc; ch[rc.id]=rc; rc.haberMovs=_hu; rc.epMovs=_eu; if(_rt)rc.rut=_rt; }
+          else { lc.haberMovs=_hu; lc.epMovs=_eu; if(_rt)lc.rut=_rt; }
         } });
     }
     for(let i=clients.length-1;i>=0;i--){ const c=clients[i]; if(c&&c.id&&delClients[c.id])clients.splice(i,1); }
@@ -12863,11 +13834,18 @@ function _remIngestar(key,p){
     items.push(it);
   });
   if(!items.length)return null;
+  /* ── CÍRCULO ECONATIVO ──
+     Si el RUT que escribió el cliente corresponde a una ficha registrada, el
+     pedido queda atado a ESA ficha (nunca se crea una segunda). Si no existe
+     ninguna, el pedido entra igual y simplemente no acumula puntos. */
+  const _socio=_epCliPorRut((p&&p.rut)||'');
   const o={
     id:id,tableId:null,type:'remoto',remoto:true,
+    clientId:_socio?_socio.id:null,
     remNum:String((p&&p.num)||'').slice(0,8),remKey:String(key),
-    waiter:'',clientId:null,clientName:String((p&&p.nombre)||'').trim().slice(0,40),
+    waiter:'',clientName:String((p&&p.nombre)||'').trim().slice(0,40),
     clientPhone:_telNorm((p&&p.fono)||''),
+    rut:(_rutValido((p&&p.rut)||'')?_rutNorm(p.rut):''),   /* Círculo EcoNativo: solo si el RUT es válido */
     remNota:String((p&&p.nota)||'').trim().slice(0,200),
     remFecha:String((p&&p.fecha)||'').trim().slice(0,12),
     remHora:String((p&&p.hora)||'').trim().slice(0,8),
@@ -12979,6 +13957,10 @@ function renderRemOrders(){
           <i class="ti ti-user" style="font-size:13px;color:var(--bm)"></i>
           <span style="font-size:12.5px;font-weight:700;color:var(--tm)">${o.clientName?_esc(o.clientName):'<span style="color:var(--tl);font-weight:400">Sin nombre</span>'}</span>
         </div>
+        ${_rutNorm(o.rut)?`<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px">
+          <i class="ti ti-leaf" style="font-size:13px;color:${o.clientId?'var(--ok)':'var(--wn)'}"></i>
+          <span style="font-size:11.5px;color:var(--tm)">${_esc(_rutFmt(o.rut))} · ${o.clientId?'<b style="color:var(--ok)">socio del Círculo</b>':'<b style="color:var(--wn)">sin ficha registrada</b>'}</span>
+        </div>`:''}
         <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:4px">
           <i class="ti ti-phone" style="font-size:13px;color:var(--bm)"></i>
           ${tel?`<a href="tel:+${_esc(_telIntl(tel)||tel)}" style="font-size:12.5px;font-weight:700;color:var(--tm);text-decoration:none;letter-spacing:.3px">${_esc(_telFmt(tel))}</a>`:'<span style="font-size:12px;color:var(--tl)">Sin teléfono</span>'}
