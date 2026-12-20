@@ -5404,6 +5404,7 @@ function _epCartaPlana(){
 function epBuscarCarta(v){ _epCartaBusca=String(v==null?'':v).trim(); renderEcoPuntos(); }
 
 /* ── Equivalencia ── */
+function _epTrasPintar(){ try{ _epPintarPub(); }catch(e){} }
 function epGuardarEquiv(){
   if(cRole!=='admin'){ showToast('Solo el administrador puede cambiar la equivalencia','del'); return; }
   const porCada=Math.round(parseFloat($('epPorCada').value)||0);
@@ -5504,6 +5505,16 @@ function renderEcoPuntos(){
     +'<br><b>Cambiar esta equivalencia solo afecta a las compras futuras</b>: lo ya acumulado no se recalcula nunca.'
     +'</div></div>';
 
+  /* ── A2 · Lo que ven los clientes ── */
+  s+='<div class="caja-card" style="margin-bottom:.9rem">'
+    +'<h3><i class="ti ti-device-mobile" style="font-size:14px;vertical-align:-2px"></i> Lo que ven los clientes en su teléfono</h3>'
+    +'<div style="font-size:11px;color:var(--ts);margin:.25rem 0 .6rem;line-height:1.55">'
+    +'Para que un cliente pueda consultar sus Eco puntos desde el menú en línea, esta app le envía su <b>nombre de pila y su saldo</b> '
+    +'(nunca su RUT, su apellido ni su teléfono). Se envía solo cada pocos minutos <b>mientras esta app está abierta</b>.</div>'
+    +'<div id="epPubEstado" style="background:var(--cr);border:1px solid var(--br);border-radius:var(--r);padding:.6rem .75rem;font-size:12px"></div>'
+    +'<button id="epPubBtn" onclick="epPublicarAhora()" style="margin-top:.6rem;padding:9px 15px;border:1px solid var(--bm);background:var(--bm);color:#fff;border-radius:var(--r);cursor:pointer;font-size:12px;font-weight:700">Publicar ahora</button>'
+    +'</div>';
+
   /* ── B · Productos para canje ── */
   s+='<div class="caja-card">'
     +'<h3><i class="ti ti-gift" style="font-size:14px;vertical-align:-2px"></i> Productos disponibles para canjear</h3>'
@@ -5550,6 +5561,7 @@ function renderEcoPuntos(){
   }
   s+='</div>';
   box.innerHTML=s;
+  _epTrasPintar();
   /* Devolver el cursor al buscador para poder seguir escribiendo */
   if(_epCartaBusca){ const i=$('epCartaBusca'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } }
 }
@@ -5892,16 +5904,20 @@ function _epPubPremios(){
 }
 const _epPubCache={};                     /* fila → lo último que se escribió */
 let _epPubBusy=false;
+/* Qué pasó la última vez, para poder MOSTRARLO en pantalla en vez de que el
+   administrador tenga que adivinar si los clientes ya ven su saldo. */
+let _epPubUltimo={ts:0,socios:0,premios:0,motivo:'todavía no se ha publicado'};
+function _epPubEstado(){ return _epPubUltimo; }
 async function _epPublicarCirculo(forzar){
   if(_epPubBusy)return false;
-  if(!(cRole==='admin'||cRole==='waiter'))return false;
+  if(!(cRole==='admin'||cRole==='waiter')){ _epPubUltimo.motivo='solo el administrador o el garzón publican'; return false; }
   /* NUNCA publicar antes de tener el estado bueno. Si este equipo todavía no
      bajó el estado de la nube, lo que tiene en memoria son los datos de
      arranque: publicarlos dejaría al cliente sin lista de canje y sin saldo
      hasta la próxima vuelta. Se publica cuando el estado ya llegó
      (_lastSyncTs) o cuando aquí ya hay socios de verdad. */
   const _haySocios=(Array.isArray(clients)&&clients.some(c=>c&&_epEsSocio(c)));
-  if(!_lastSyncTs&&!_haySocios)return false;
+  if(!_lastSyncTs&&!_haySocios){ _epPubUltimo.motivo='esperando a que llegue el estado de la nube'; return false; }
   _epPubBusy=true;
   try{
     const filas=await _epPubFilas();
@@ -5916,17 +5932,52 @@ async function _epPublicarCirculo(forzar){
       let f=''; try{ f=JSON.stringify(filas[k]); }catch(e){ f=''; }
       if(forzar||!f||f!==_epPubCache[k])cambiadas.push({key:k,firma:f,payload:filas[k]});
     });
-    if(!cambiadas.length)return false;                     /* no cambió nada: no se escribe */
+    const _nSocios=Object.keys(filas).filter(k=>k.indexOf(EP_SOCIO_PREFIJO)===0&&!filas[k].baja).length;
+    const _nPremios=(filas[EP_PREMIOS_KEY]&&filas[EP_PREMIOS_KEY].premios||[]).length;
+    if(!cambiadas.length){                                 /* no cambió nada: no se escribe */
+      _epPubUltimo={ts:Date.now(),socios:_nSocios,premios:_nPremios,motivo:'al día'}; return false;
+    }
     if(!_sb){await initSupabase();}
-    if(!_sb)return false;
+    if(!_sb){ _epPubUltimo.motivo='sin conexión con la nube'; return false; }
     const ahora=new Date().toISOString();
     const {error}=await _sb.from('econativo_state')
       .upsert(cambiadas.map(c=>({key:c.key,payload:Object.assign({},c.payload,{ts:Date.now()}),updated_at:ahora})));
     if(error)throw error;
     cambiadas.forEach(c=>{ _epPubCache[c.key]=c.firma; });
+    _epPubUltimo={ts:Date.now(),socios:_nSocios,premios:_nPremios,motivo:'publicado'};
+    try{ if(document.querySelector('.page.active')&&document.querySelector('.page.active').id==='page-ecopuntos')_epPintarPub(); }catch(e){}
     return true;
-  }catch(e){ console.warn('[Círculo] no se pudo publicar la ficha pública:',e&&e.message); return false; }
+  }catch(e){
+    _epPubUltimo.motivo='error: '+((e&&e.message)||'no se pudo escribir');
+    console.warn('[Círculo] no se pudo publicar la ficha pública:',e&&e.message); return false;
+  }
   finally{ _epPubBusy=false; }
+}
+
+/* ── Lo que ven los clientes en su teléfono ──────────────────────────────── */
+function _epPubTxt(){
+  const u=_epPubEstado();
+  if(!u.ts)return {col:'var(--wn)',ic:'alert-triangle',t:'Los clientes todavía NO pueden consultar su saldo',
+    d:'Motivo: '+u.motivo+'. Toca «Publicar ahora» y en unos segundos podrán consultarlo desde su teléfono.'};
+  const min=Math.round((Date.now()-u.ts)/60000);
+  const cuando=min<1?'hace menos de un minuto':(min===1?'hace 1 minuto':'hace '+min+' minutos');
+  return {col:'var(--ok)',ic:'circle-check',t:u.socios+' socio'+(u.socios===1?'':'s')+' y '+u.premios+' producto'+(u.premios===1?'':'s')+' de canje publicados',
+    d:'Actualizado '+cuando+'. Se actualiza solo cada pocos minutos mientras esta app está abierta.'};
+}
+function _epPintarPub(){
+  const c=$('epPubEstado'); if(!c)return;
+  const x=_epPubTxt();
+  c.innerHTML='<i class="ti ti-'+x.ic+'" style="color:'+x.col+';font-size:14px;vertical-align:-2px"></i> '
+    +'<b style="color:'+x.col+'">'+_esc(x.t)+'</b>'
+    +'<div style="font-size:11px;color:var(--ts);margin-top:.3rem;line-height:1.55">'+_esc(x.d)+'</div>';
+}
+async function epPublicarAhora(){
+  const b=$('epPubBtn'); if(b){ b.disabled=true; b.textContent='Publicando…'; }
+  try{ await _epPublicarCirculo(true); }catch(e){}
+  if(b){ b.disabled=false; b.textContent='Publicar ahora'; }
+  _epPintarPub();
+  const u=_epPubEstado();
+  showToast(u.ts?('Listo: '+u.socios+' socio'+(u.socios===1?'':'s')+' publicado'+(u.socios===1?'':'s')):('No se pudo: '+u.motivo), u.ts?'ok':'del');
 }
 
 function epAsignarInfo(){
