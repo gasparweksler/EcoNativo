@@ -486,7 +486,13 @@ let sb=null, menu={abierto:true,cats:[],mensaje:'',ings:{},agotados:[],reglas:nu
 /* Eco puntos que sumaría un gasto. El teléfono NO conoce el saldo de nadie:
    solo tiene los dos números de la conversión, que vienen con el menú. */
 function ecoGana(monto){
-  const e=menu.eco; if(!e)return 0;
+  /* La equivalencia viaja por DOS caminos: en la carta en linea (cuando el
+     local la guarda) y en la fila del Circulo (que la app publica sola cada
+     pocos minutos). Se usa la de la carta y, si esa carta es anterior a los
+     Eco puntos y no la trae, la del Circulo. Asi el socio nunca ve "0 puntos"
+     por un dato que todavia no se guardo a mano. */
+  const e=menu.eco||((typeof circulo!=='undefined'&&circulo)?{porCada:circulo.porCada,ptos:circulo.ptos}:null);
+  if(!e)return 0;
   const porCada=Math.max(1,Math.round(+e.porCada||0)), ptos=Math.max(1,Math.round(+e.ptos||0));
   return Math.floor(Math.max(0,Math.round(+monto||0))/porCada)*ptos;
 }
