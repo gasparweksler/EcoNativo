@@ -158,6 +158,7 @@
     <label for="rut">¿Perteneces al Círculo EcoNativo? <span class="opc">— opcional</span></label>
     <input type="text" id="rut" maxlength="13" autocomplete="off" inputmode="text" placeholder="Tu RUT: 12.345.678-9" oninput="rutEscribe()" onblur="rutSale()">
     <div class="hint" id="hintRut">Escribe tu RUT y acumulas Eco puntos con este pedido. Si todavía no eres socio, déjalo en blanco.</div>
+    <button type="button" class="ghost" id="btnUnirme" onclick="abrirUnirme()" style="width:100%;margin-top:8px;font-size:14px">Unirme al Círculo</button>
     <label>¿Para cuándo quieres tu pedido? <span class="opc">— opcional</span></label>
     <div class="chips">
       <button type="button" class="chip" id="fHoy" onclick="setFecha('hoy')">Lo quiero para hoy</button>
@@ -231,6 +232,31 @@
     </div>
   </div>
 </div>
+<div class="ov" id="unirme">
+  <div class="sheet">
+    <h2>Únete al Círculo EcoNativo</h2>
+    <div style="font-size:13px;color:var(--ts);line-height:1.5">Acumulas Eco puntos cada vez que compras y los cambias por productos de la carta. Es gratis.</div>
+    <div style="margin-top:14px">
+      <label for="uNombre">Tu nombre y apellido *</label>
+      <input type="text" id="uNombre" maxlength="60" autocomplete="name" placeholder="Ej: María Pérez">
+    </div>
+    <div style="margin-top:12px">
+      <label for="uRut">Tu RUT *</label>
+      <input type="text" id="uRut" maxlength="13" autocomplete="off" placeholder="12.345.678-9" oninput="uRutEscribe()" onblur="uRutSale()">
+      <div class="hint" id="uHintRut">Con tu RUT te reconocemos en el local y en tus pedidos.</div>
+    </div>
+    <div style="margin-top:12px">
+      <label for="uFono">Tu celular (WhatsApp) *</label>
+      <input type="tel" id="uFono" maxlength="11" inputmode="numeric" autocomplete="tel" placeholder="912345678">
+      <div class="hint">9 dígitos, sin el +56.</div>
+    </div>
+    <div class="hint" id="uAviso" style="margin-top:12px"></div>
+    <div style="display:flex;gap:9px;margin-top:14px">
+      <button class="ghost" style="flex:1" onclick="cerrarUnirme()">Cancelar</button>
+      <button class="big" style="flex:1.5" id="uEnviar" onclick="enviarUnirme()">Inscribirme</button>
+    </div>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -242,7 +268,14 @@ const PREFIJO='rorder:';
 const $=id=>document.getElementById(id);
 const fmt=n=>'$'+Math.round(n||0).toLocaleString('es-CL');
 const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-let sb=null, menu={abierto:true,cats:[],mensaje:'',ings:{},agotados:[],reglas:null}, lineas=[], enviando=false, sel=null, nLinea=0;
+let sb=null, menu={abierto:true,cats:[],mensaje:'',ings:{},agotados:[],reglas:null,eco:null}, lineas=[], enviando=false, sel=null, nLinea=0;
+/* Eco puntos que sumaría un gasto. El teléfono NO conoce el saldo de nadie:
+   solo tiene los dos números de la conversión, que vienen con el menú. */
+function ecoGana(monto){
+  const e=menu.eco; if(!e)return 0;
+  const porCada=Math.max(1,Math.round(+e.porCada||0)), ptos=Math.max(1,Math.round(+e.ptos||0));
+  return Math.floor(Math.max(0,Math.round(+monto||0))/porCada)*ptos;
+}
 
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2600);}
 
@@ -532,6 +565,62 @@ function rutFmt(v){
   const s=rutNorm(v); if(s.length<2)return s;
   return s.slice(0,-1).replace(/\B(?=(\d{3})+(?!\d))/g,'.')+'-'+s.slice(-1);
 }
+/* ── UNIRSE AL CÍRCULO ECONATIVO ──────────────────────────────────────────
+   Esta página NO lee la lista de clientes del local (y no debe poder). Deja la
+   solicitud en su propia fila `rclient:<rut>`, igual que un pedido, y la app
+   del local crea la ficha. Por eso aquí no se puede decir «ya estabas
+   inscrito»: el mensaje vale para los dos casos y nunca revela si un RUT
+   existe o no. ── */
+function abrirUnirme(){
+  const r=($('rut').value||'').trim();
+  if(r)$('uRut').value=r;
+  const nm=($('nombre').value||'').trim(); if(nm&&!$('uNombre').value)$('uNombre').value=nm;
+  const fn=($('fono').value||'').trim(); if(fn&&!$('uFono').value)$('uFono').value=fn;
+  $('uAviso').className='hint'; $('uAviso').textContent='';
+  $('unirme').classList.add('open');
+  setTimeout(function(){ var e=$('uNombre'); if(e&&!e.value)e.focus(); },120);
+}
+function cerrarUnirme(){ $('unirme').classList.remove('open'); }
+function uRutEscribe(){ const h=$('uHintRut'); if(!h)return; h.className='hint'; h.textContent='Con tu RUT te reconocemos en el local y en tus pedidos.'; }
+function uRutSale(){
+  const el=$('uRut'), h=$('uHintRut'); if(!el||!h)return;
+  const v=(el.value||'').trim(); if(!v){ uRutEscribe(); return; }
+  if(rutValido(v)){ el.value=rutFmt(v); h.className='hint good'; h.textContent='RUT correcto.'; }
+  else{ h.className='hint bad'; h.textContent='Ese RUT no es válido. Revisa el número y el dígito verificador.'; }
+}
+let uEnviando=false;
+async function enviarUnirme(){
+  if(uEnviando)return;
+  const av=$('uAviso');
+  const nombre=String($('uNombre').value||'').trim().slice(0,60);
+  const rut=String($('uRut').value||'').trim();
+  const fono=normFono($('uFono').value||'');
+  function mal(t){ av.className='hint bad'; av.textContent=t; }
+  if(nombre.length<3){ mal('Escribe tu nombre y apellido.'); $('uNombre').focus(); return; }
+  if(!rutValido(rut)){ mal('Ese RUT no es válido. Revisa el número y el dígito verificador.'); $('uRut').focus(); return; }
+  if(fono.length!==9){ mal('El celular debe tener 9 dígitos, sin el +56.'); $('uFono').focus(); return; }
+  if(!sb){ mal('Sin conexión. Intenta de nuevo en un momento.'); return; }
+  uEnviando=true;
+  const btn=$('uEnviar'); if(btn){ btn.disabled=true; btn.textContent='Inscribiendo…'; }
+  av.className='hint'; av.textContent='Enviando tu inscripción…';
+  try{
+    const payload={v:1,estado:'nuevo',rut:rutNorm(rut),nombre:nombre,fono:fono,ts:Date.now()};
+    const {error}=await sb.from('econativo_state')
+      .upsert({key:'rclient:'+rutNorm(rut),payload:payload,updated_at:new Date().toISOString()});
+    if(error)throw error;
+    $('rut').value=rutFmt(rut); rutSale();
+    cerrarUnirme();
+    toast('¡Bienvenido al Círculo, '+nombre.split(' ')[0]+'!');
+    const h=$('hintRut');
+    if(h){ h.className='hint good'; h.textContent='Listo: ya eres parte del Círculo EcoNativo. Tus Eco puntos se suman cuando pagues y retires.'; }
+    const b=$('btnUnirme'); if(b)b.style.display='none';
+  }catch(e){
+    mal('No se pudo completar la inscripción: '+((e&&e.message)||'sin respuesta del servidor')+'. Intenta de nuevo.');
+  }finally{
+    uEnviando=false;
+    if(btn){ btn.disabled=false; btn.textContent='Inscribirme'; }
+  }
+}
 function rutEscribe(){
   const h=$('hintRut'); if(!h)return;
   h.className='hint';
@@ -780,6 +869,7 @@ async function confirmar(){
     fecha:selFecha,hora:selHora,
     items:items,ts:Date.now(),
     tot:total()};
+  const totalEnviado=total();
   let clave=null,err=null;
   for(let intento=0;intento<4&&!clave;intento++){
     const k=nuevaClave();
@@ -806,6 +896,7 @@ async function confirmar(){
     d.textContent='Detalle técnico: '+((err&&err.message)||'sin respuesta del servidor');
     return;
   }
+  const puntosGana=rutSocio?ecoGana(totalEnviado):0;
   cerrarResumen();
   lineas=[];
   $('barra').style.display='none';
@@ -814,6 +905,9 @@ async function confirmar(){
     +'<div style="font-size:15px;color:var(--ts)">¡Listo, '+esc(nombre.split(' ')[0])+'!</div>'
     +'<div style="font-size:12.5px;color:var(--ts);margin-top:3px">Tu número de pedido es</div>'
     +'<div class="cod">#'+codigo+'</div>'
+    +(puntosGana>0?('<div style="margin-top:12px;padding:10px 12px;background:#eef6ee;border-radius:12px;font-size:13px;color:#2f5d3a;line-height:1.5">'
+        +'<b>+'+puntosGana+' Eco punto'+(puntosGana===1?'':'s')+'</b> para tu Círculo EcoNativo.<br>'
+        +'<span style="font-size:12px;opacity:.85">Se suman cuando pagues y retires tu pedido.</span></div>'):'')
     +'<div id="estadoP" style="font-size:13px;color:var(--wn);font-weight:600;margin-top:10px">Enviado · esperando confirmación del local…</div>'
     +(_cuandoTexto()?('<div style="font-size:12.5px;color:var(--bm);font-weight:700;margin-top:8px">'+esc(_cuandoTexto())+'</div>'):'')
     +'<div style="font-size:12.5px;color:var(--ts);margin-top:14px;line-height:1.5">Guarda este número: con él puedes ver en qué va tu pedido desde «Rastrea tu pedido».<br>Te escribimos por WhatsApp al <b>+56 '+esc(fono)+'</b> para coordinar el pago.</div>'
@@ -853,7 +947,8 @@ function vigilar(clave){
     if(p&&Array.isArray(p.cats))menu={abierto:p.abierto!==false,cats:p.cats,mensaje:String(p.mensaje||''),
       ings:(p.ings&&typeof p.ings==='object')?p.ings:{},
       agotados:Array.isArray(p.agotados)?p.agotados:[],
-      reglas:(p.reglas&&typeof p.reglas==='object')?p.reglas:null};
+      reglas:(p.reglas&&typeof p.reglas==='object')?p.reglas:null,
+      eco:(p.eco&&typeof p.eco==='object')?p.eco:null};
     if(menu.abierto===false){
       $('aviso').textContent='En este momento no estamos recibiendo pedidos a distancia. Puedes ver el menú.';
       $('aviso').style.display='block';
