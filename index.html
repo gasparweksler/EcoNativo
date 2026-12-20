@@ -14022,6 +14022,34 @@ function copiarEnlacePedidos(btnId){
 }
 
 /* ── Pantalla de administración del MENÚ EN LÍNEA ── */
+/* ── CATEGORÍAS DESPLEGABLES DEL MENÚ EN LÍNEA ──────────────────────────────
+   Solo UNA abierta a la vez: al abrir otra, la anterior se recoge sola. Se
+   guarda el índice de la abierta porque esta pantalla se vuelve a dibujar
+   entera con casi cualquier cambio (agregar, borrar, mover, cambiar el tipo);
+   sin esta memoria, la categoría que se está editando se cerraría sola.
+   Al mover o borrar categorías el índice se corrige, para que no quede
+   abierta la que no es. */
+let _coAbierta=null;
+function coTogCat(ci){
+  /* El clic en el botón ya saca el foco del campo que se estaba escribiendo,
+     así que su onchange alcanza a guardar antes de que se oculte. */
+  _coAbierta=(_coAbierta===ci)?null:ci;
+  _coPintarCats();
+}
+function _coPintarCats(){
+  const n=((cartaOnline&&cartaOnline.cats)||[]).length;
+  for(let i=0;i<n;i++){
+    const cuerpo=$('coCuerpo-'+i), btn=$('coTog-'+i);
+    const ab=(_coAbierta===i);
+    if(cuerpo)cuerpo.style.display=ab?'':'none';
+    if(btn){
+      btn.innerHTML='<i class="ti ti-chevron-'+(ab?'up':'down')+'" style="font-size:12px"></i> '+(ab?'Ocultar':'Desplegar');
+      btn.style.background=ab?'var(--bm)':'';
+      btn.style.color=ab?'#fff':'';
+      btn.title=ab?'Recoger esta categoría':'Ver y editar los productos de esta categoría';
+    }
+  }
+}
 function renderCartaOnline(){
   const el=$('cartaOnlineContent'); if(!el)return;
   if(!_coCargado){
@@ -14086,14 +14114,16 @@ function renderCartaOnline(){
         <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:9px">
           <i class="ti ti-folder" style="color:var(--bm);font-size:15px"></i>
           <input type="text" value="${_esc(c.name)}" maxlength="40" onchange="coRenameCat(${ci},this.value)" style="flex:1;min-width:140px;padding:6px 9px;border:1px solid var(--br);border-radius:6px;font-size:13px;font-weight:700;color:var(--tm);background:var(--wh)">
+          <button id="coTog-${ci}" class="btn-add-sm" style="white-space:nowrap" onclick="coTogCat(${ci})"><i class="ti ti-chevron-down" style="font-size:12px"></i> Desplegar</button>
           <button class="icon-btn" title="Subir" onclick="coMoveCat(${ci},-1)"><i class="ti ti-arrow-up"></i></button>
           <button class="icon-btn" title="Bajar" onclick="coMoveCat(${ci},1)"><i class="ti ti-arrow-down"></i></button>
           <button class="icon-btn" style="border-color:var(--er);color:var(--er)" title="Eliminar categoría" onclick="coDelCat(${ci})"><i class="ti ti-trash"></i></button>
         </div>
+        <div id="coCuerpo-${ci}" style="display:none">
         ${(c.items||[]).length?(c.items||[]).map((it,ii)=>`
           <div style="padding:6px 0;border-top:1px dashed var(--br)">
           <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
-            <input type="text" value="${_esc(it.name)}" maxlength="70" onchange="coSetItem(${ci},${ii},'name',this.value)" placeholder="Nombre del producto" style="flex:2;min-width:150px;padding:6px 9px;border:1px solid var(--br);border-radius:6px;font-size:12.5px;background:var(--wh);color:var(--tm)">
+            <input id="coNom-${ci}-${ii}" type="text" value="${_esc(it.name)}" maxlength="70" onchange="coSetItem(${ci},${ii},'name',this.value)" placeholder="Nombre del producto" style="flex:2;min-width:150px;padding:6px 9px;border:1px solid var(--br);border-radius:6px;font-size:12.5px;background:var(--wh);color:var(--tm)">
             <input type="number" value="${it.price}" min="0" step="100" onchange="coSetItem(${ci},${ii},'price',this.value)" style="width:98px;padding:6px 9px;border:1px solid var(--br);border-radius:6px;font-size:12.5px;text-align:right;background:var(--wh);color:var(--tm)">
             <input type="text" value="${_esc(it.desc||'')}" maxlength="140" onchange="coSetItem(${ci},${ii},'desc',this.value)" placeholder="Descripción (opcional)" style="flex:2;min-width:150px;padding:6px 9px;border:1px solid var(--br);border-radius:6px;font-size:11.5px;background:var(--wh);color:var(--ts)">
             <label title="Mostrar este producto al cliente" style="display:flex;align-items:center;gap:5px;font-size:11px;color:${it.active!==false?'var(--ok)':'var(--tl)'};cursor:pointer;white-space:nowrap">
@@ -14115,10 +14145,12 @@ function renderCartaOnline(){
           </div>
           </div>`).join(''):'<div style="font-size:11.5px;color:var(--tl);padding:4px 0;border-top:1px dashed var(--br)">Esta categoría todavía no tiene productos.</div>'}
         <button class="btn-add-sm" style="margin-top:9px" onclick="coAddItem(${ci})"><i class="ti ti-plus" style="font-size:12px"></i> Agregar producto</button>
+        </div>
       </div>`).join(''):'<div style="background:var(--wh);border:1px dashed var(--br);border-radius:var(--rl);padding:1.4rem;text-align:center;color:var(--ts);font-size:12.5px">El menú en línea está vacío.<br>Crea una categoría (pastelería, sándwiches, cafetería, lo que quieras) o importa una desde la Carta del local.</div>'}
 
     <button class="btn-add-sm" style="background:var(--bm)" onclick="coAddCat()"><i class="ti ti-folder-plus" style="font-size:12px"></i> Agregar categoría</button>
   `;
+  _coPintarCats();
   const mini=$('coQRMini');
   if(mini)mini.innerHTML=_qrSVG(url)||'<div style="font-size:10px;color:#999;padding:8px">QR no disponible</div>';
   cargarPagoDatos(true).then(()=>{ const r=$('pdResumen'); if(r)r.innerHTML=_pdResumenHTML(); });
@@ -14132,6 +14164,7 @@ function coAddCat(){
   if((cartaOnline.cats||[]).some(c=>c.name.toLowerCase()===nombre.toLowerCase())){showToast('Ya existe esa categoría','del');return;}
   if(!Array.isArray(cartaOnline.cats))cartaOnline.cats=[];
   cartaOnline.cats.push({name:nombre,items:[]});
+  _coAbierta=cartaOnline.cats.length-1;      /* la nueva se abre sola: si no, no habría dónde poner productos */
   coTocar(); renderCartaOnline();
 }
 function coRenameCat(ci,v){
@@ -14144,20 +14177,28 @@ function coDelCat(ci){
   const c=(cartaOnline.cats||[])[ci]; if(!c)return;
   if(!confirm('¿Eliminar la categoría «'+c.name+'» del menú en línea?\n\nSe quitan sus '+((c.items||[]).length)+' producto(s). La Carta del local no se toca.'))return;
   cartaOnline.cats.splice(ci,1);
+  /* Las de más abajo cambian de posición: se corrige cuál queda abierta */
+  if(_coAbierta===ci)_coAbierta=null; else if(_coAbierta!=null&&_coAbierta>ci)_coAbierta--;
   coTocar(); renderCartaOnline();
 }
 function coMoveCat(ci,dir){
   const arr=cartaOnline.cats||[]; const j=ci+dir;
   if(j<0||j>=arr.length)return;
   const t=arr[ci];arr[ci]=arr[j];arr[j]=t;
+  /* La abierta se mueve con su categoría, no se queda en el hueco */
+  if(_coAbierta===ci)_coAbierta=j; else if(_coAbierta===j)_coAbierta=ci;
   coTocar(); renderCartaOnline();
 }
 function coAddItem(ci){
   const c=(cartaOnline.cats||[])[ci]; if(!c)return;
   if(!Array.isArray(c.items))c.items=[];
   c.items.push({id:_coNuevoId(),name:'',price:0,desc:'',active:true});
+  _coAbierta=ci;
   coTocar(); renderCartaOnline();
-  setTimeout(()=>{ const inputs=document.querySelectorAll('#cartaOnlineContent input[type=text]'); if(inputs.length)inputs[inputs.length-1].focus(); },60);
+  /* Se enfoca el nombre DEL PRODUCTO NUEVO por su id. Antes se buscaba "el
+     último campo de texto de la pantalla", que con varias categorías era el de
+     otra categoría distinta. */
+  setTimeout(()=>{ const n=$('coNom-'+ci+'-'+((c.items||[]).length-1)); if(n)n.focus(); },60);
 }
 function coSetItem(ci,ii,campo,valor){
   const c=(cartaOnline.cats||[])[ci]; if(!c)return;
@@ -14209,6 +14250,8 @@ function coImportarCarta(){
       yaHay[nombre.toLowerCase()]=1; n++;
     });
   });
+  /* Se abre la categoría que acaba de recibir los productos, para verlos */
+  const _iDest=cartaOnline.cats.indexOf(destino); if(_iDest>=0)_coAbierta=_iDest;
   coTocar(); renderCartaOnline();
   showToast(n?('Se agregaron '+n+' producto(s) a «'+destino.name+'»'):'Esa categoría ya estaba completa', n?'ok':'del');
 }
