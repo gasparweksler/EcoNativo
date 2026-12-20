@@ -5831,6 +5831,104 @@ async function _rcMarcarTomado(r){
   }catch(e){}
 }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   CÍRCULO ECONATIVO · FICHA PÚBLICA PARA EL TELÉFONO DEL CLIENTE
+   ══════════════════════════════════════════════════════════════════════════
+   Desde su teléfono el cliente necesita responder dos cosas: «¿este RUT es de
+   un socio?» y «¿cuántos Eco puntos tengo?». La lista de clientes NO puede
+   viajar al teléfono, así que esta app publica UNA FILA POR SOCIO,
+   `ecosocio:<huella>`, con lo MÍNIMO y SIN los RUT, más una fila
+   `eco_premios` con la lista de canje, que no tiene datos de nadie.
+   El teléfono pide la fila de SU huella: nunca recibe la de otra persona.
+
+     · del RUT solo viaja una HUELLA irreversible (SHA-256 con una sal fija).
+       El teléfono calcula la huella del RUT que le escriben y busca ESA
+       huella. Por eso la fila no contiene la lista de RUT de los socios y no
+       sirve para averiguar quién es quién ni para sacar RUT de nadie.
+     · del socio viaja solo su NOMBRE DE PILA y su saldo. Nunca el apellido,
+       el teléfono, el correo, el historial ni los montos que ha gastado.
+     · del premio viaja su nombre y lo que cuesta en puntos: exactamente lo
+       mismo que el cliente ve escrito en el local.
+     · `f` dice únicamente si la ficha TIENE un celular guardado (sí o no), para
+       no volver a pedírselo al socio que ya lo dio. El número no viaja.
+
+   Se escribe sola, y solo cuando algo cambió (nunca en cada tecla). La
+   publican el administrador Y el garzón: si solo la publicara uno, con ese
+   equipo apagado el saldo que ve el cliente quedaría viejo.
+   ══════════════════════════════════════════════════════════════════════════ */
+const EP_PREMIOS_KEY='eco_premios';
+const EP_SOCIO_PREFIJO='ecosocio:';
+const EP_PUB_SAL='econativo-circulo-v1:';
+const _epHuellaCache={};
+async function _epHuella(rut){
+  const r=_rutNorm(rut); if(!r)return '';
+  if(_epHuellaCache[r])return _epHuellaCache[r];
+  try{
+    const buf=new TextEncoder().encode(EP_PUB_SAL+r);
+    const dig=await crypto.subtle.digest('SHA-256',buf);
+    const hex=Array.from(new Uint8Array(dig)).map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,16);
+    _epHuellaCache[r]=hex;
+    return hex;
+  }catch(e){ return ''; }
+}
+/* Una fila POR SOCIO, con su huella como nombre de fila. Así el teléfono pide
+   exactamente la suya y nunca recibe la de otra persona. */
+async function _epPubFilas(){
+  const filas={};
+  const lista=(Array.isArray(clients)?clients:[]).filter(c=>c&&_epEsSocio(c));
+  for(let i=0;i<lista.length;i++){
+    const c=lista[i];
+    const h=await _epHuella(c.rut); if(!h)continue;
+    const nom=String(c.name||'').trim().split(/\s+/)[0].slice(0,24)||'Socio';
+    const fono=String(c.phone||'').replace(/[^0-9]/g,'');
+    filas[EP_SOCIO_PREFIJO+h]={v:1,n:nom,p:_epSaldo(c),f:(fono.length>=9?1:0)};
+  }
+  return filas;
+}
+function _epPubPremios(){
+  const cfg=_epCfg();
+  return {v:1,porCada:cfg.porCada,ptos:cfg.ptos,
+    premios:_epPremios(true).map(p=>({n:String(p.name||'').slice(0,80),p:Math.max(1,Math.round(+p.ptos||0))}))};
+}
+const _epPubCache={};                     /* fila → lo último que se escribió */
+let _epPubBusy=false;
+async function _epPublicarCirculo(forzar){
+  if(_epPubBusy)return false;
+  if(!(cRole==='admin'||cRole==='waiter'))return false;
+  /* NUNCA publicar antes de tener el estado bueno. Si este equipo todavía no
+     bajó el estado de la nube, lo que tiene en memoria son los datos de
+     arranque: publicarlos dejaría al cliente sin lista de canje y sin saldo
+     hasta la próxima vuelta. Se publica cuando el estado ya llegó
+     (_lastSyncTs) o cuando aquí ya hay socios de verdad. */
+  const _haySocios=(Array.isArray(clients)&&clients.some(c=>c&&_epEsSocio(c)));
+  if(!_lastSyncTs&&!_haySocios)return false;
+  _epPubBusy=true;
+  try{
+    const filas=await _epPubFilas();
+    filas[EP_PREMIOS_KEY]=_epPubPremios();
+    /* Un socio al que le quitaron el RUT o cuya ficha se borró: su fila se deja
+       marcada de baja (nunca se borra nada) y el teléfono la ignora. */
+    if(_haySocios)Object.keys(_epPubCache).forEach(k=>{
+      if(!filas[k]&&k.indexOf(EP_SOCIO_PREFIJO)===0)filas[k]={v:1,baja:1};
+    });
+    const cambiadas=[];
+    Object.keys(filas).forEach(k=>{
+      let f=''; try{ f=JSON.stringify(filas[k]); }catch(e){ f=''; }
+      if(forzar||!f||f!==_epPubCache[k])cambiadas.push({key:k,firma:f,payload:filas[k]});
+    });
+    if(!cambiadas.length)return false;                     /* no cambió nada: no se escribe */
+    if(!_sb){await initSupabase();}
+    if(!_sb)return false;
+    const ahora=new Date().toISOString();
+    const {error}=await _sb.from('econativo_state')
+      .upsert(cambiadas.map(c=>({key:c.key,payload:Object.assign({},c.payload,{ts:Date.now()}),updated_at:ahora})));
+    if(error)throw error;
+    cambiadas.forEach(c=>{ _epPubCache[c.key]=c.firma; });
+    return true;
+  }catch(e){ console.warn('[Círculo] no se pudo publicar la ficha pública:',e&&e.message); return false; }
+  finally{ _epPubBusy=false; }
+}
+
 function epAsignarInfo(){
   const info=$('assignRutInfo'), sel=$('assignClientSel'); if(!info||!sel)return;
   const c=_epCli(sel.value);
@@ -14135,8 +14233,10 @@ function _remIngestar(key,p){
     id:id,tableId:null,type:'remoto',remoto:true,
     clientId:_socio?_socio.id:null,
     remNum:String((p&&p.num)||'').slice(0,8),remKey:String(key),
-    waiter:'',clientName:String((p&&p.nombre)||'').trim().slice(0,40),
-    clientPhone:_telNorm((p&&p.fono)||''),
+    /* El socio identificado con su RUT no vuelve a escribir su nombre ni su
+       celular: manda el RUT y los datos salen de SU ficha, que es la buena. */
+    waiter:'',clientName:((_socio&&String(_socio.name||'').trim())||String((p&&p.nombre)||'').trim()).slice(0,40),
+    clientPhone:_telNorm((p&&p.fono)||'')||(_socio?_telNorm(_socio.phone||''):''),
     rut:(_rutValido((p&&p.rut)||'')?_rutNorm(p.rut):''),   /* Círculo EcoNativo: solo si el RUT es válido */
     remNota:String((p&&p.nota)||'').trim().slice(0,200),
     remFecha:String((p&&p.fecha)||'').trim().slice(0,12),
@@ -14240,7 +14340,7 @@ function renderRemOrders(){
     const tel=_telNorm(o.clientPhone);
     return `<div style="background:var(--wh);border:1px solid var(--inf);border-left:4px solid var(--inf);border-radius:var(--rl);padding:.75rem .85rem">
       <div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap">
-        <span style="font-size:13.5px;font-weight:800;color:var(--inf)">${o.remNum?('#'+_esc(o.remNum)):'A distancia'}</span>
+        <span style="font-size:13.5px;font-weight:800;color:var(--inf)">${o.remNum?('Código '+_esc(o.remNum)):'A distancia'}</span>
         <span style="flex:1"></span>
         <span style="font-size:10px;color:var(--ts)"><i class="ti ti-clock" style="font-size:9px"></i> ${elapsed(o.time||Date.now())}</span>
       </div>
@@ -14344,7 +14444,7 @@ function _waMsgListo(o){
   const nombre=String((o&&o.clientName)||'').trim();
   const num=String((o&&o.remNum)||'').trim();
   return e(0xA1)+'Hola'+(nombre?(', '+nombre):'')+'! Te avisamos que tu pedido'
-    +(num?(' N.'+e(0xBA)+' '+num):'')+' de Caf'+e(0xE9)+' EcoNativo ya se encuentra listo'
+    +(num?(' (c'+e(0xF3)+'digo '+num+')'):'')+' de Caf'+e(0xE9)+' EcoNativo ya se encuentra listo'
     +' para retirar. '+e(0xA1)+'Te esperamos!';
 }
 function avisarListo(id){
@@ -14595,6 +14695,8 @@ setInterval(()=>{
   try{
     /* Las inscripciones al Círculo las recoge también el garzón */
     if(_rcPuedeVer()&&(_remTick%4)===0)_rcBuscarNuevos();
+    /* Saldos y premios que ve el cliente en su teléfono (solo si cambió algo) */
+    if((_remTick%5)===0)_epPublicarCirculo(false);
     if(!_remPuedeVer()){ _remTick++; return; }
     _remTick++;
     const ap=document.querySelector('.page.active');
@@ -14612,6 +14714,7 @@ setInterval(()=>{
 },6000);
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden)setTimeout(()=>{ try{_remBuscarNuevos();}catch(e){} },300); });
 setTimeout(()=>{ try{ if(_remPuedeVer()){cargarCartaOnline(true);_remBuscarNuevos();} if(_rcPuedeVer())_rcBuscarNuevos(); }catch(e){} },7000);
+setTimeout(()=>{ try{ _epPublicarCirculo(true); }catch(e){} },9000);
 
 /* Cronómetros de Cocina (hh:mm:ss) — actualizan cada segundo solo lo que está corriendo.
    Solo tocan el texto del span (no re-renderizan) y usan marcas de tiempo persistentes
