@@ -155,6 +155,9 @@
       <input type="tel" id="fono" maxlength="12" inputmode="numeric" autocomplete="tel-national" placeholder="9 1234 5678">
     </div>
     <div class="hint" id="hintFono">9 dígitos, sin el +56. Te escribimos por WhatsApp para coordinar el pago.</div>
+    <label for="rut">¿Perteneces al Círculo EcoNativo? <span class="opc">— opcional</span></label>
+    <input type="text" id="rut" maxlength="13" autocomplete="off" inputmode="text" placeholder="Tu RUT: 12.345.678-9" oninput="rutEscribe()" onblur="rutSale()">
+    <div class="hint" id="hintRut">Escribe tu RUT y acumulas Eco puntos con este pedido. Si todavía no eres socio, déjalo en blanco.</div>
     <label>¿Para cuándo quieres tu pedido? <span class="opc">— opcional</span></label>
     <div class="chips">
       <button type="button" class="chip" id="fHoy" onclick="setFecha('hoy')">Lo quiero para hoy</button>
@@ -507,6 +510,44 @@ function normFono(v){
   if(d.length===11&&d.slice(0,2)==='56')d=d.slice(2);
   return d.slice(0,9);
 }
+/* ── CÍRCULO ECONATIVO ──
+   El RUT solo se COMPRUEBA aquí (número y dígito verificador) y viaja junto al
+   pedido. Esta página NO consulta la lista de clientes del local: es el local
+   el que busca a quién corresponde cuando le entra el pedido. Así nunca se
+   puede averiguar desde aquí quién es socio, cuántos puntos tiene ni ningún
+   otro dato de otra persona. */
+function rutNorm(v){ return String(v==null?'':v).replace(/[^0-9kK]/g,'').toUpperCase(); }
+function rutDV(cuerpo){
+  let suma=0,mul=2;
+  for(let i=cuerpo.length-1;i>=0;i--){ suma+=parseInt(cuerpo[i],10)*mul; mul=(mul===7)?2:mul+1; }
+  const r=11-(suma%11);
+  return r===11?'0':(r===10?'K':String(r));
+}
+function rutValido(v){
+  const s=rutNorm(v);
+  if(!/^[0-9]{7,8}[0-9K]$/.test(s))return false;
+  return rutDV(s.slice(0,-1))===s.slice(-1);
+}
+function rutFmt(v){
+  const s=rutNorm(v); if(s.length<2)return s;
+  return s.slice(0,-1).replace(/\B(?=(\d{3})+(?!\d))/g,'.')+'-'+s.slice(-1);
+}
+function rutEscribe(){
+  const h=$('hintRut'); if(!h)return;
+  h.className='hint';
+  h.textContent='Escribe tu RUT y acumulas Eco puntos con este pedido. Si todavía no eres socio, déjalo en blanco.';
+}
+function rutSale(){
+  const el=$('rut'), h=$('hintRut'); if(!el||!h)return;
+  const v=(el.value||'').trim();
+  if(!v){ rutEscribe(); return; }
+  if(rutValido(v)){
+    el.value=rutFmt(v);
+    h.className='hint good'; h.textContent='RUT correcto. Tus Eco puntos se suman cuando el pedido quede pagado y retirado.';
+  }else{
+    h.className='hint bad'; h.textContent='Ese RUT no es válido. Revísalo o déjalo en blanco para pedir igual.';
+  }
+}
 function datosOk(){ return String($('nombre').value||'').trim().length>=2 && normFono($('fono').value).length===9; }
 function valida(){
   const el=$('fono'), f=normFono(el.value);
@@ -714,6 +755,10 @@ async function confirmar(){
   if(nombre.length<2){toast('Escribe tu nombre');$('nombre').focus();return;}
   const fono=normFono($('fono').value);
   if(fono.length!==9){toast('Escribe tu celular: 9 dígitos, sin el +56');$('fono').focus();valida();return;}
+  /* RUT del socio: opcional, pero si lo escribió tiene que ser correcto. Un
+     RUT mal escrito no identifica a nadie, así que se avisa en vez de enviarlo. */
+  const rutSocio=rutNorm(($('rut')?$('rut').value:'')||'');
+  if(rutSocio&&!rutValido(rutSocio)){ toast('Ese RUT no es válido. Revísalo o déjalo en blanco.'); $('rut').focus(); rutSale(); return; }
   if(!nItems()){toast('Tu pedido está vacío');return;}
   /* Cada línea viaja con sus ingredientes. El PRECIO lo vuelve a calcular el
      local con sus propias reglas: lo que va aquí es solo informativo. */
@@ -730,6 +775,7 @@ async function confirmar(){
   const btn=$('btnEnviar'); btn.disabled=true; btn.textContent='Enviando…';
   const codigo=nuevoCodigo();
   const payload={v:1,estado:'nuevo',num:codigo,nombre:nombre,fono:fono,
+    rut:rutSocio,                                  /* Círculo EcoNativo: vacío si no es socio */
     nota:String($('nota').value||'').trim().slice(0,200),
     fecha:selFecha,hora:selHora,
     items:items,ts:Date.now(),
