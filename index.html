@@ -2767,8 +2767,11 @@ function cobrarYCerrar(){
   if(_yaPag>0&&sub<=0){ /* ya está todo pagado por la división → solo corresponde cerrar la mesa */
     _splitCloseTable(o.id); return;
   }
-  /* ── Haber EN DINERO del cliente: se usa por defecto y se puede desactivar ── */
-  const _hbCli=_haberClienteDe(o), _hbMax=_hbCli?_haberDinero(_hbCli):0, _hbUso=Math.min(_hbMax,sub);
+  /* ── Haber EN DINERO del cliente: en mesas y mostrador se aplica por defecto;
+     en pedidos a distancia NO, y se enciende con un clic (ver _hbAuto) ── */
+  const _hbCli=_haberClienteDe(o), _hbMax=_hbCli?_haberDinero(_hbCli):0;
+  const _hbAuto=!o.remoto;                       /* a distancia: apagado por defecto */
+  const _hbUso=_hbAuto?Math.min(_hbMax,sub):0;
   /* Si al dividir se puso un descuento «a toda la mesa», lo que falta de ese descuento
      se aplica aquí (así no se pierde si el resto se cobra desde «Cobrar y Cerrar»). */
   const _dMesaPend=Math.max(0,Math.min(_splitDiscParaParte(o,sub),Math.max(0,sub-_hbUso)));
@@ -2796,10 +2799,11 @@ function cobrarYCerrar(){
         <span style="color:var(--ts)">Haber de ${_hbCli.name}</span>
         <div style="display:flex;align-items:center;gap:6px">
           <span id="cobrarHaberAmt" style="font-size:12px;color:var(--ok);font-weight:700">−${fmt(_hbUso)}</span>
-          <button id="cobrarHaberBtn" onclick="toggleCobrarHaber()" style="padding:3px 9px;border:1px solid var(--ok);background:transparent;color:var(--ok);border-radius:20px;cursor:pointer;font-size:10px;font-weight:600;white-space:nowrap">No usar</button>
+          <button id="cobrarHaberBtn" onclick="toggleCobrarHaber()" style="padding:3px 9px;border:1px solid var(--ok);background:transparent;color:var(--ok);border-radius:20px;cursor:pointer;font-size:10px;font-weight:600;white-space:nowrap">${_hbUso>0?'No usar':'Usar haber'}</button>
         </div>
       </div>
-      <div id="cobrarHaberRest" style="font-size:10px;color:var(--ts);margin-top:1px;text-align:right">Saldo del cliente ${fmt(_hbMax)} · queda ${fmt(_hbMax-_hbUso)}</div>`:''}
+      <div id="cobrarHaberRest" style="font-size:10px;color:var(--ts);margin-top:1px;text-align:right">Saldo del cliente ${fmt(_hbMax)} · queda ${fmt(_hbMax-_hbUso)}</div>
+      ${!_hbAuto?`<div style="font-size:10px;color:var(--ts);margin-top:2px;text-align:right;opacity:.85">En pedidos a distancia el haber no se aplica solo: el mensaje de pago lleva el total completo.</div>`:''}`:''}
       <div class="dir" style="align-items:center;margin-top:6px">
         <span style="color:var(--ts)">Descuento</span>
         <div style="display:flex;align-items:center;gap:6px">
